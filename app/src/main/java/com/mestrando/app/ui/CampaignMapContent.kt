@@ -3,6 +3,7 @@ package com.mestrando.app.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import java.io.File
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -84,8 +85,17 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            vm.saveCampaignMap(CampaignMap(campaign.id, uri.toString(), map?.markersJson ?: "[]"))
+            runCatching {
+                val directory = File(context.filesDir, "campaign_maps").apply { mkdirs() }
+                val target = File(directory, "campaign_${campaign.id}_${System.currentTimeMillis()}.img")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                } ?: error("Não foi possível ler a imagem selecionada.")
+                map?.imageUri?.let { previous ->
+                    Uri.parse(previous).path?.let { oldPath -> File(oldPath).takeIf { it.parentFile == directory }?.delete() }
+                }
+                vm.saveCampaignMap(CampaignMap(campaign.id, Uri.fromFile(target).toString(), map?.markersJson ?: "[]"))
+            }
         }
     }
 
@@ -120,6 +130,9 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
                 Text(if (map?.imageUri == null) "Escolher mapa" else "Trocar imagem")
             }
             if (map?.imageUri != null) TextButton(onClick = {
+                map?.imageUri?.let { previous ->
+                    Uri.parse(previous).path?.let { oldPath -> File(oldPath).delete() }
+                }
                 vm.saveCampaignMap(CampaignMap(campaign.id, null, map?.markersJson ?: "[]"))
             }) { Text("Remover imagem", color = MapMuted) }
         }
