@@ -604,14 +604,33 @@ private fun EntryEditorDialog(
                     } else {
                         var expanded by remember(spec.key) { mutableStateOf(false) }
                         Box(Modifier.fillMaxWidth()) {
-                            OutlinedTextField(values[spec.key].orEmpty(), {}, readOnly = true,
-                                label = { Text(spec.label) }, placeholder = { Text("Selecionar") },
+                            OutlinedTextField(
+                                value = values[spec.key].orEmpty(),
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text(spec.label) },
+                                placeholder = { Text("Selecionar") },
                                 trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) },
-                                modifier = Modifier.fillMaxWidth().clickable { expanded = true })
-                            DropdownMenu(expanded, { expanded = false }) {
-                                DropdownMenuItem(text = { Text("Não definido") }, onClick = { values[spec.key] = ""; expanded = false })
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Box(
+                                Modifier
+                                    .matchParentSize()
+                                    .clickable { expanded = true }
+                            )
+                            DropdownMenu(
+                                expanded = expanded,
+                                onDismissRequest = { expanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Não definido") },
+                                    onClick = { values[spec.key] = ""; expanded = false }
+                                )
                                 spec.options.forEach { option ->
-                                    DropdownMenuItem(text = { Text(option) }, onClick = { values[spec.key] = option; expanded = false })
+                                    DropdownMenuItem(
+                                        text = { Text(option) },
+                                        onClick = { values[spec.key] = option; expanded = false }
+                                    )
                                 }
                             }
                         }
