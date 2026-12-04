@@ -630,6 +630,23 @@ private fun EntryEditorDialog(
     )
 }
 
+
+private fun translateCreatureType(value: String): String = when (value.lowercase()) {
+    "aberration" -> "Aberração"; "beast" -> "Besta"; "celestial" -> "Celestial"
+    "construct" -> "Constructo"; "dragon" -> "Dragão"; "elemental" -> "Elemental"
+    "fey" -> "Fada"; "fiend" -> "Ínfero"; "giant" -> "Gigante"
+    "humanoid" -> "Humanoide"; "monstrosity" -> "Monstruosidade"; "ooze" -> "Limo"
+    "plant" -> "Planta"; "undead" -> "Morto-vivo"; else -> value
+}
+private fun translateCreatureSize(value: String): String = when (value.lowercase()) {
+    "tiny" -> "Miúdo"; "small" -> "Pequeno"; "medium" -> "Médio"
+    "large" -> "Grande"; "huge" -> "Enorme"; "gargantuan" -> "Imenso"; else -> value
+}
+private fun translateRarity(value: String): String = when (value.lowercase()) {
+    "common" -> "Comum"; "uncommon" -> "Incomum"; "rare" -> "Raro"
+    "very rare" -> "Muito raro"; "legendary" -> "Lendário"; "artifact" -> "Artefato"; else -> value
+}
+
 private fun detailsSummary(jsonText: String): String {
     val json = runCatching { JSONObject(jsonText) }.getOrDefault(JSONObject())
     return json.keys().asSequence().mapNotNull { key -> json.optString(key).takeIf { it.isNotBlank() } }
