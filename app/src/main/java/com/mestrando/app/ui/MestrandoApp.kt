@@ -434,6 +434,17 @@ private fun ConfirmDeleteDialog(title: String, message: String, onDismiss: () ->
 
 private data class EntryFieldSpec(val key: String, val label: String, val options: List<String> = emptyList(), val hint: String = "")
 
+private val monsterAbilityKeys = listOf("strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma")
+private val monsterAbilityLabels = listOf("FOR", "DES", "CON", "INT", "SAB", "CAR")
+private val pointBuyCosts = mapOf(8 to 0, 9 to 1, 10 to 2, 11 to 3, 12 to 4, 13 to 5, 14 to 7, 15 to 9)
+
+private fun abilityFromSummary(summary: String, key: String): Int =
+    Regex("\\b${key.take(3)}\\s+(\\d+)", RegexOption.IGNORE_CASE)
+        .find(summary)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 10
+
+private fun pointBuySpent(values: Map<String, String>): Int =
+    monsterAbilityKeys.sumOf { key -> pointBuyCosts[values["ability_$key"]?.toIntOrNull() ?: 8] ?: 99 }
+
 private fun entryFieldSpecs(category: String, ruleset: String): List<EntryFieldSpec> {
     val species = if (ruleset == "2014") listOf("Anão", "Elfo", "Halfling", "Humano", "Draconato", "Gnomo", "Meio-elfo", "Meio-orc", "Tiefling")
         else listOf("Draconato", "Anão", "Elfo", "Gnomo", "Golias", "Halfling", "Humano", "Orc", "Tiefling")
@@ -535,10 +546,24 @@ private fun EntryEditorDialog(
     val specs = remember(category, ruleset) { entryFieldSpecs(category, ruleset) }
     var title by remember(existing?.id) { mutableStateOf(existing?.title.orEmpty()) }
     var description by remember(existing?.id) { mutableStateOf(existing?.description.orEmpty()) }
+    var attributeMethod by remember(existing?.id) {
+        mutableStateOf(
+            if (existing == null) "POINT_BUY"
+            else runCatching { JSONObject(existing.detailsJson).optString("attributeMethod", "ND_GUIDE") }.getOrDefault("ND_GUIDE")
+        )
+    }
     val values = remember(existing?.id, category, ruleset) {
         val map = androidx.compose.runtime.mutableStateMapOf<String, String>()
         val json = runCatching { JSONObject(existing?.detailsJson ?: "{}") }.getOrDefault(JSONObject())
         specs.forEach { map[it.key] = json.optString(it.key, "") }
+        if (category == "Inimigos") {
+            val oldSummary = json.optString("abilities", "")
+            monsterAbilityKeys.forEach { key ->
+                val fallback = if (existing == null && attributeMethod == "POINT_BUY") 8 else 10
+                val parsed = abilityFromSummary(oldSummary, key)
+                map["ability_$key"] = json.optString("ability_$key", if (existing == null) fallback.toString() else parsed.toString())
+            }
+        }
         map
     }
     AlertDialog(
@@ -549,8 +574,30 @@ private fun EntryEditorDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("D&D 5e · $ruleset", color = Gold, style = MaterialTheme.typography.labelMedium)
                 OutlinedTextField(title, { title = it }, label = { Text("Nome (livre)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (category == "Inimigos" && existing == null) {
+                    Text("MÉTODO DE ATRIBUTOS", color = Gold, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = attributeMethod == "POINT_BUY", onClick = {
+                            attributeMethod = "POINT_BUY"
+                            monsterAbilityKeys.forEach { values["ability_$it"] = "8" }
+                        }, label = { Text("Compra de 27 pontos") })
+                        FilterChip(selected = attributeMethod == "ND_GUIDE", onClick = {
+                            attributeMethod = "ND_GUIDE"
+                            monsterAbilityKeys.forEach { values["ability_$it"] = "10" }
+                        }, label = { Text("Referência por ND") })
+                    }
+                    Text(
+                        if (attributeMethod == "POINT_BUY")
+                            "A ficha será criada com os seis atributos em 8. Depois de salvar, distribua os 27 pontos na edição."
+                        else
+                            "A ficha será criada com atributos 10 como ponto de partida. Depois de salvar, ajuste-os livremente usando o ND como referência de equilíbrio.",
+                        color = Muted, style = MaterialTheme.typography.bodySmall
+                    )
+                }
                 specs.forEach { spec ->
-                    if (spec.key == "creature" || spec.key == "catalogItem") {
+                    if (spec.key == "abilities") {
+                        // Os atributos só ficam disponíveis depois que a ficha do inimigo for salva.
+                    } else if (spec.key == "creature" || spec.key == "catalogItem") {
                         val source = if (spec.key == "creature") catalog.creatures.map { it.name } else catalog.items.map { it.name }
                         var expanded by remember(spec.key) { mutableStateOf(false) }
                         val query = values[spec.key].orEmpty()
