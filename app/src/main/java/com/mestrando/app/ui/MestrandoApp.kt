@@ -366,7 +366,8 @@ private fun CampaignWorldScreen(campaign: Campaign, vm: MestrandoViewModel, lang
     val categories = listOf(
         Category("NPCs", Icons.Default.Groups),
         Category("Dungeons", Icons.Default.Shield),
-        Category("Cidades", Icons.Default.LocationOn)
+        Category("Cidades", Icons.Default.LocationOn),
+        Category("Mapa", Icons.Default.Map)
     )
     var selected by remember { mutableStateOf("NPCs") }
     var create by remember { mutableStateOf(false) }
@@ -384,9 +385,11 @@ private fun CampaignWorldScreen(campaign: Campaign, vm: MestrandoViewModel, lang
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar") } },
             colors = barColors()
         ) },
-        floatingActionButton = { FloatingActionButton(onClick = { create = true }, containerColor = Gold, contentColor = Ink) {
-            Icon(Icons.Default.Add, "Adicionar elemento")
-        } }
+        floatingActionButton = {
+            if (selected != "Mapa") FloatingActionButton(onClick = { create = true }, containerColor = Gold, contentColor = Ink) {
+                Icon(Icons.Default.Add, "Adicionar elemento")
+            }
+        }
     ) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
@@ -407,11 +410,15 @@ private fun CampaignWorldScreen(campaign: Campaign, vm: MestrandoViewModel, lang
                 Spacer(Modifier.height(8.dp))
                 Heading(selected, "${filtered.size} registrados na campanha")
             }
-            if (filtered.isEmpty()) item {
-                Empty("Nada registrado ainda", "Toque em + para adicionar o primeiro elemento ao mundo da campanha.")
-            }
-            items(filtered, key = { it.id }) { item ->
-                EntryCard(item, { editing = item }, { deleting = item })
+            if (selected == "Mapa") {
+                item { CampaignMapContent(campaign, entries, vm) }
+            } else {
+                if (filtered.isEmpty()) item {
+                    Empty("Nada registrado ainda", "Toque em + para adicionar o primeiro elemento ao mundo da campanha.")
+                }
+                items(filtered, key = { it.id }) { item ->
+                    EntryCard(item, { editing = item }, { deleting = item })
+                }
             }
         }
     }
