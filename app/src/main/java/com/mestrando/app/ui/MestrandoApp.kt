@@ -551,7 +551,52 @@ private fun EntryEditorDialog(
                 Text("D&D 5e · $ruleset", color = Gold, style = MaterialTheme.typography.labelMedium)
                 OutlinedTextField(title, { title = it }, label = { Text("Nome (livre)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 specs.forEach { spec ->
-                    if (spec.options.isEmpty()) {
+                    if (spec.key == "creature" || spec.key == "catalogItem") {
+                        val source = if (spec.key == "creature") catalog.creatures.map { it.name } else catalog.items.map { it.name }
+                        var expanded by remember(spec.key) { mutableStateOf(false) }
+                        val query = values[spec.key].orEmpty()
+                        val matches = source.filter { it.contains(query, ignoreCase = true) }.take(12)
+                        Box(Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = query,
+                                onValueChange = { values[spec.key] = it; expanded = true },
+                                label = { Text(spec.label) },
+                                placeholder = { Text("Digite para pesquisar ou use um nome próprio") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                            DropdownMenu(expanded && matches.isNotEmpty(), { expanded = false }) {
+                                matches.forEach { option ->
+                                    DropdownMenuItem(text = { Text(option) }, onClick = {
+                                        values[spec.key] = option
+                                        expanded = false
+                                        if (spec.key == "creature") {
+                                            catalog.creatures.firstOrNull { it.name == option }?.let { creature ->
+                                                values["creatureType"] = translateCreatureType(creature.type)
+                                                values["size"] = translateCreatureSize(creature.size)
+                                                values["challenge"] = creature.challenge
+                                                values["armorClass"] = creature.armorClass
+                                                values["hitPoints"] = creature.hitPoints
+                                                values["speed"] = creature.speed
+                                                values["abilities"] = creature.abilities
+                                                values["senses"] = creature.senses
+                                                values["resistances"] = creature.resistances
+                                                values["traits"] = creature.traits
+                                                values["actions"] = creature.actions
+                                            }
+                                        } else {
+                                            catalog.items.firstOrNull { it.name == option }?.let { item ->
+                                                values["rarity"] = translateRarity(item.rarity)
+                                                values["properties"] = item.description
+                                                values["attunement"] = item.attunement
+                                                values["lootType"] = if (item.rarity.isBlank() || item.rarity == "Comum") "Equipamento" else "Item mágico"
+                                            }
+                                        }
+                                    })
+                                }
+                            }
+                        }
+                    } else if (spec.options.isEmpty()) {
                         OutlinedTextField(values[spec.key].orEmpty(), { values[spec.key] = it },
                             label = { Text(spec.label) }, placeholder = { if (spec.hint.isNotBlank()) Text(spec.hint) },
                             modifier = Modifier.fillMaxWidth(), minLines = if (spec.hint.length > 28) 2 else 1)
