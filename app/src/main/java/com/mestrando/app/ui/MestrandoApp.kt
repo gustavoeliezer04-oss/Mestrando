@@ -42,14 +42,22 @@ private val Palette = darkColorScheme(primary = Gold, onPrimary = Ink, secondary
 
 @Composable
 fun MestrandoApp(vm: MestrandoViewModel) {
+    val context = LocalContext.current
+    val preferences = remember { context.getSharedPreferences("mestrando_preferences", android.content.Context.MODE_PRIVATE) }
+    var language by remember { mutableStateOf(preferences.getString("language", "pt-BR") ?: "pt-BR") }
     MaterialTheme(colorScheme = Palette) {
         Surface(Modifier.fillMaxSize(), color = Ink) {
             val nav = rememberNavController()
             NavHost(navController = nav, startDestination = "home") {
                 composable("home") { HomeScreen(
                     onMaster = { nav.navigate("campaigns") },
-                    onPlayer = { }
+                    onPlayer = { },
+                    onSettings = { nav.navigate("settings") }
                 ) }
+                composable("settings") { SettingsScreen(language, { selected ->
+                    language = selected
+                    preferences.edit().putString("language", selected).apply()
+                }) { nav.popBackStack() } }
                 composable("campaigns") { CampaignsScreen(vm) { nav.navigate("campaign/${it.id}") } }
                 composable("campaign/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
                     val id = entry.arguments?.getLong("id") ?: return@composable
@@ -68,12 +76,15 @@ fun MestrandoApp(vm: MestrandoViewModel) {
 }
 
 @Composable
-private fun HomeScreen(onMaster: () -> Unit, onPlayer: () -> Unit) {
+private fun HomeScreen(onMaster: () -> Unit, onPlayer: () -> Unit, onSettings: () -> Unit) {
     var playerNotice by remember { mutableStateOf(false) }
     Box(
         modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp),
         contentAlignment = Alignment.Center
     ) {
+        IconButton(onClick = onSettings, modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp)) {
+            Icon(Icons.Default.Settings, contentDescription = "Configurações", tint = Gold)
+        }
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -117,6 +128,51 @@ private fun HomeScreen(onMaster: () -> Unit, onPlayer: () -> Unit) {
             titleContentColor = Parchment,
             textContentColor = Muted
         )
+    }
+}
+
+@Composable
+private fun SettingsScreen(language: String, onLanguageChange: (String) -> Unit, onBack: () -> Unit) {
+    Scaffold(
+        containerColor = Ink,
+        topBar = { TopAppBar(
+            title = { Text("Configurações", color = Parchment, fontWeight = FontWeight.Bold) },
+            navigationIcon = { IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
+            } },
+            colors = barColors()
+        ) }
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Heading("Idioma", "Escolha o idioma usado pelo Mestrando.")
+            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Português (Brasil)", color = Parchment, fontWeight = FontWeight.SemiBold)
+                            Text("Idioma padrão", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                        RadioButton(selected = language == "pt-BR", onClick = { onLanguageChange("pt-BR") })
+                    }
+                    Divider(color = Muted.copy(alpha = .25f))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("English", color = Parchment, fontWeight = FontWeight.SemiBold)
+                            Text("English language", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                        RadioButton(selected = language == "en", onClick = { onLanguageChange("en") })
+                    }
+                }
+            }
+            Text(
+                "A preferência fica salva neste dispositivo e funciona offline. O idioma selecionado será aplicado às áreas traduzidas do aplicativo.",
+                color = Muted,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
     }
 }
 
