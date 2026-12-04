@@ -24,7 +24,9 @@ data class SrdItem(
     val rarity: String,
     val category: String,
     val description: String,
-    val attunement: String
+    val attunement: String,
+    val cost: String,
+    val weight: String
 )
 
 data class SrdCatalogData(
@@ -74,7 +76,9 @@ object SrdCatalog {
                 rarity = item.optJSONObject("rarity")?.optString("name").orEmpty(),
                 category = item.optJSONObject("equipment_category")?.optString("name").orEmpty(),
                 description = item.opt("desc").toDisplayText(),
-                attunement = if (item.optBoolean("attunement")) "Sim" else "Ver descrição"
+                attunement = if (item.optBoolean("attunement")) "Sim" else "Ver descrição",
+                cost = item.optJSONObject("cost")?.let { "${it.optString("quantity")} ${it.optString("unit")}" }.orEmpty(),
+                weight = item.optString("weight")
             )
         }
         val equipment = root.optJSONArray("equipment").toObjectList().map { item ->
@@ -84,7 +88,9 @@ object SrdCatalog {
                 category = item.optJSONObject("equipment_category")?.optString("name")
                     ?: item.optJSONObject("gear_category")?.optString("name").orEmpty(),
                 description = item.opt("desc").toDisplayText(),
-                attunement = "Não"
+                attunement = "Não",
+                cost = item.optJSONObject("cost")?.let { "${it.optString("quantity")} ${it.optString("unit")}" }.orEmpty(),
+                weight = item.optString("weight")
             )
         }
         val species = root.optJSONArray("species").toObjectList().map { it.optString("name") }.filter { it.isNotBlank() }
