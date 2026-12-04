@@ -68,7 +68,7 @@ fun MestrandoApp(vm: MestrandoViewModel) {
                 }
                 composable("session/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
                     val id = entry.arguments?.getLong("id") ?: return@composable
-                    SessionScreen(id, vm) { nav.popBackStack() }
+                    SessionScreen(id, vm, language) { nav.popBackStack() }
                 }
             }
         }
@@ -131,6 +131,7 @@ private fun HomeScreen(onMaster: () -> Unit, onPlayer: () -> Unit, onSettings: (
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsScreen(language: String, onLanguageChange: (String) -> Unit, onBack: () -> Unit) {
     Scaffold(
@@ -147,7 +148,7 @@ private fun SettingsScreen(language: String, onLanguageChange: (String) -> Unit,
             Modifier.fillMaxSize().padding(padding).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Heading("Idioma", "Escolha o idioma usado pelo Mestrando.")
+            Heading("Idioma do catálogo", "Escolha como os nomes e termos do compêndio serão exibidos.")
             Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -168,7 +169,7 @@ private fun SettingsScreen(language: String, onLanguageChange: (String) -> Unit,
                 }
             }
             Text(
-                "A preferência fica salva neste dispositivo e funciona offline. O idioma selecionado será aplicado às áreas traduzidas do aplicativo.",
+                "A preferência fica salva neste dispositivo e funciona offline. A interface permanece em português; esta opção altera o idioma do catálogo. Descrições extensas ainda não traduzidas são exibidas no inglês original.",
                 color = Muted,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -287,7 +288,7 @@ private data class Category(val name: String, val icon: ImageVector)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SessionScreen(sessionId: Long, vm: MestrandoViewModel, onBack: () -> Unit) {
+private fun SessionScreen(sessionId: Long, vm: MestrandoViewModel, language: String, onBack: () -> Unit) {
     val entries by vm.entries(sessionId).collectAsState(initial = emptyList())
     val ruleset by vm.rulesetForSession(sessionId).collectAsState(initial = "2024")
     val categories = listOf(Category("NPCs", Icons.Default.Groups), Category("Inimigos", Icons.Default.Gavel),
@@ -325,10 +326,10 @@ private fun SessionScreen(sessionId: Long, vm: MestrandoViewModel, onBack: () ->
             }
         }
     }
-    if (create) EntryEditorDialog(selected, ruleset ?: "2024", null, { create = false }) { title, description, detailsJson ->
+    if (create) EntryEditorDialog(selected, ruleset ?: "2024", language, null, { create = false }) { title, description, detailsJson ->
         vm.addEntry(sessionId, selected, title, description, detailsJson); create = false
     }
-    editing?.let { item -> EntryEditorDialog(item.category, ruleset ?: "2024", item, { editing = null }) { title, desc, detailsJson ->
+    editing?.let { item -> EntryEditorDialog(item.category, ruleset ?: "2024", language, item, { editing = null }) { title, desc, detailsJson ->
         vm.updateEntry(item.copy(title = title, description = desc, detailsJson = detailsJson)); editing = null
     } }
     deleting?.let { item -> ConfirmDeleteDialog("Excluir item?", "${item.title} será removido desta sessão.",
@@ -601,12 +602,12 @@ private fun monsterPointBuySpent(values: Map<String, String>): Int =
 
 @Composable
 private fun EntryEditorDialog(
-    category: String, ruleset: String, existing: SessionEntry?, onDismiss: () -> Unit,
+    category: String, ruleset: String, language: String, existing: SessionEntry?, onDismiss: () -> Unit,
     onSave: (String, String, String) -> Unit
 ) {
     val context = LocalContext.current
-    val catalog by produceState(initialValue = SrdCatalogData(emptyList(), emptyList(), emptyList()), key1 = ruleset) {
-        value = withContext(Dispatchers.IO) { SrdCatalog.load(context, ruleset) }
+    val catalog by produceState(initialValue = SrdCatalogData(emptyList(), emptyList(), emptyList()), key1 = ruleset, key2 = language) {
+        value = withContext(Dispatchers.IO) { SrdCatalog.load(context, ruleset, language) }
     }
     val specs = remember(category, ruleset) { entryFieldSpecs(category, ruleset) }
     var title by remember(existing?.id) { mutableStateOf(existing?.title.orEmpty()) }
@@ -696,18 +697,18 @@ private fun EntryEditorDialog(
                         val matches = catalog.creatures
                             .filter { creature ->
                                 normalizedQuery.isBlank() ||
-                                    listOf(creature.name, creature.type, creature.size, creature.challenge)
+                                    listOf(creature.name, creature.localizedName.orEmpty(), creature.type, creature.originalType, creature.size, creature.originalSize, creature.challenge)
                                         .any { it.contains(normalizedQuery, ignoreCase = true) }
                             }
                             .sortedWith(
                                 compareBy<SrdCreature> {
                                     when {
                                         normalizedQuery.isBlank() -> 2
-                                        it.name.equals(normalizedQuery, ignoreCase = true) -> 0
-                                        it.name.startsWith(normalizedQuery, ignoreCase = true) -> 1
+                                        it.displayName.equals(normalizedQuery, ignoreCase = true) || it.name.equals(normalizedQuery, ignoreCase = true) -> 0
+                                        it.displayName.startsWith(normalizedQuery, ignoreCase = true) || it.name.startsWith(normalizedQuery, ignoreCase = true) -> 1
                                         else -> 2
                                     }
-                                }.thenBy { it.name }
+                                }.thenBy { it.displayName }
                             )
                         Column(
                             Modifier.fillMaxWidth(),
@@ -733,6 +734,9 @@ private fun EntryEditorDialog(
                                     }
                                 }
                             )
+                            if (language == "pt-BR") {
+                                Text("Nomes e termos localizados quando disponíveis; descrições de ações e características permanecem no inglês original.", color = Muted, style = MaterialTheme.typography.labelSmall)
+                            }
                             Text(
                                 if (normalizedQuery.isBlank()) "Catálogo SRD $ruleset · ${catalog.creatures.size} criaturas"
                                 else "${matches.size} resultado(s) · buscando por nome, tipo, tamanho ou ND",
@@ -757,10 +761,10 @@ private fun EntryEditorDialog(
                                             Column(
                                                 Modifier.fillMaxWidth()
                                                     .clickable {
-                                                        values[spec.key] = creature.name
+                                                        values[spec.key] = creature.displayName
                                                         expanded = false
-                                                        values["creatureType"] = translateCreatureType(creature.type)
-                                                        values["size"] = translateCreatureSize(creature.size)
+                                                        values["creatureType"] = creature.type
+                                                        values["size"] = creature.size
                                                         values["challenge"] = creature.challenge
                                                         values["armorClass"] = creature.armorClass
                                                         values["hitPoints"] = creature.hitPoints
@@ -778,9 +782,9 @@ private fun EntryEditorDialog(
                                                     }
                                                     .padding(horizontal = 10.dp, vertical = 9.dp)
                                             ) {
-                                                Text(creature.name, color = Parchment, fontWeight = FontWeight.SemiBold)
+                                                Text(creature.displayName, color = Parchment, fontWeight = FontWeight.SemiBold)
                                                 Text(
-                                                    "${translateCreatureSize(creature.size)} · ${translateCreatureType(creature.type)} · ND ${creature.challenge.ifBlank { "—" }}",
+                                                    "${creature.size} · ${creature.type} · ND ${creature.challenge.ifBlank { "—" }}",
                                                     color = Gold,
                                                     style = MaterialTheme.typography.labelSmall
                                                 )
@@ -797,10 +801,12 @@ private fun EntryEditorDialog(
                             }
                         }
                     } else if (spec.key == "catalogItem") {
-                        val source = catalog.items.map { it.name }
                         var expanded by remember(spec.key) { mutableStateOf(false) }
                         val query = values[spec.key].orEmpty()
-                        val matches = source.filter { it.contains(query, ignoreCase = true) }.take(12)
+                        val matches = catalog.items.filter { it.name.contains(query, ignoreCase = true) || it.localizedName.orEmpty().contains(query, ignoreCase = true) || it.displayName.contains(query, ignoreCase = true) }.take(12).map { it.displayName }
+                        if (language == "pt-BR") {
+                            Text("Nomes de itens traduzidos quando disponíveis; descrições detalhadas permanecem no inglês original.", color = Muted, style = MaterialTheme.typography.labelSmall)
+                        }
                         Box(Modifier.fillMaxWidth()) {
                             OutlinedTextField(
                                 value = query,
@@ -815,8 +821,8 @@ private fun EntryEditorDialog(
                                     DropdownMenuItem(text = { Text(option) }, onClick = {
                                         values[spec.key] = option
                                         expanded = false
-                                        catalog.items.firstOrNull { it.name == option }?.let { item ->
-                                            values["rarity"] = translateRarity(item.rarity)
+                                        catalog.items.firstOrNull { it.displayName == option || it.name == option || it.localizedName == option }?.let { item ->
+                                            values["rarity"] = item.rarity
                                             values["properties"] = item.description
                                             values["attunement"] = item.attunement
                                             values["value"] = item.cost
