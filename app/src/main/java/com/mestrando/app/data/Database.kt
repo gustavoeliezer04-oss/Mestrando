@@ -60,6 +60,7 @@ data class SessionEntry(
     val category: String,
     val title: String,
     val description: String = "",
+    val detailsJson: String = "{}",
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -82,12 +83,15 @@ interface MestrandoDao {
     @Query("SELECT * FROM entries WHERE sessionId = :sessionId ORDER BY createdAt DESC")
     fun observeEntries(sessionId: Long): Flow<List<SessionEntry>>
 
+    @Query("SELECT campaigns.ruleset FROM campaigns INNER JOIN sessions ON campaigns.id = sessions.campaignId WHERE sessions.id = :sessionId LIMIT 1")
+    fun observeRulesetForSession(sessionId: Long): Flow<String?>
+
     @Insert suspend fun insertEntry(entry: SessionEntry)
     @androidx.room.Update suspend fun updateEntry(entry: SessionEntry)
     @Delete suspend fun deleteEntry(entry: SessionEntry)
 }
 
-@Database(entities = [Campaign::class, GameSession::class, SessionEntry::class], version = 2, exportSchema = false)
+@Database(entities = [Campaign::class, GameSession::class, SessionEntry::class], version = 3, exportSchema = false)
 abstract class MestrandoDatabase : RoomDatabase() {
     abstract fun dao(): MestrandoDao
 
@@ -98,11 +102,17 @@ abstract class MestrandoDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE entries ADD COLUMN detailsJson TEXT NOT NULL DEFAULT '{}'")
+            }
+        }
+
         @Volatile private var instance: MestrandoDatabase? = null
         fun get(context: Context): MestrandoDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext, MestrandoDatabase::class.java, "mestrando.db"
-            ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
         }
     }
 }
