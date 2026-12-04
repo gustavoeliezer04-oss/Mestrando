@@ -107,7 +107,7 @@ object SrdCatalog {
                 senses = senses,
                 resistances = resistances,
                 traits = monster.optJSONArray("special_abilities").toObjectList()
-                    .joinToString("\n") { "${it.optString("name")}: ${it.optString("desc")}" },
+                    .joinToString("\n") { "${if (portuguese) SrdLocalization.featureName(it.optString("name")) else it.optString("name")}: ${it.optString("desc")}" },
                 actions = monster.optJSONArray("actions").toObjectList()
                     .joinToString("\n") { "${it.optString("name")}: ${it.optString("desc")}" }
             )
