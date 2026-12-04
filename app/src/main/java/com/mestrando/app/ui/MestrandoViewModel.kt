@@ -14,6 +14,7 @@ class MestrandoViewModel(private val dao: MestrandoDao) : ViewModel() {
     val campaigns = dao.observeCampaigns()
     fun sessions(campaignId: Long): Flow<List<GameSession>> = dao.observeSessions(campaignId)
     fun entries(sessionId: Long): Flow<List<SessionEntry>> = dao.observeEntries(sessionId)
+    fun rulesetForSession(sessionId: Long): Flow<String?> = dao.observeRulesetForSession(sessionId)
 
     fun addCampaign(name: String, description: String, ruleset: String) = viewModelScope.launch {
         if (name.isNotBlank()) dao.insertCampaign(Campaign(name = name.trim(), description = description.trim(), ruleset = ruleset))
@@ -27,9 +28,9 @@ class MestrandoViewModel(private val dao: MestrandoDao) : ViewModel() {
     fun updateSession(item: GameSession) = viewModelScope.launch { dao.updateSession(item) }
     fun removeSession(item: GameSession) = viewModelScope.launch { dao.deleteSession(item) }
 
-    fun addEntry(sessionId: Long, category: String, title: String, description: String) = viewModelScope.launch {
+    fun addEntry(sessionId: Long, category: String, title: String, description: String, detailsJson: String = "{}") = viewModelScope.launch {
         if (title.isNotBlank()) dao.insertEntry(
-            SessionEntry(sessionId = sessionId, category = category, title = title.trim(), description = description.trim())
+            SessionEntry(sessionId = sessionId, category = category, title = title.trim(), description = description.trim(), detailsJson = detailsJson)
         )
     }
     fun updateEntry(item: SessionEntry) = viewModelScope.launch { dao.updateEntry(item) }
