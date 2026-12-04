@@ -63,9 +63,9 @@ object SrdLocalization {
         "copper" to "de Cobre", "gold" to "de Ouro", "green" to "Verde", "red" to "Vermelho",
         "silver" to "de Prata", "white" to "Branco")
     private val sizes = mapOf("tiny" to "Miúdo", "small" to "Pequeno", "medium" to "Médio",
-        "large" to "Grande", "huge" to "Enorme", "gargantuan" to "Colossal")
+        "large" to "Grande", "huge" to "Enorme", "gargantuan" to "Imenso")
     private val types = mapOf("aberration" to "Aberração", "beast" to "Besta", "celestial" to "Celestial",
-        "construct" to "Constructo", "dragon" to "Dragão", "elemental" to "Elemental", "fey" to "Feérico",
+        "construct" to "Constructo", "dragon" to "Dragão", "elemental" to "Elemental", "fey" to "Fada",
         "fiend" to "Ínfero", "giant" to "Gigante", "humanoid" to "Humanoide",
         "monstrosity" to "Monstruosidade", "ooze" to "Limo", "plant" to "Planta", "undead" to "Morto-vivo")
     private val items = mapOf(
