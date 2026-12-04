@@ -30,6 +30,7 @@ import com.mestrando.app.data.GameSession
 import com.mestrando.app.data.SessionEntry
 import com.mestrando.app.data.SrdCatalog
 import com.mestrando.app.data.SrdCatalogData
+import com.mestrando.app.data.SrdCreature
 
 private val Ink = Color(0xFF11151B)
 private val Panel = Color(0xFF1B222C)
@@ -632,8 +633,115 @@ private fun EntryEditorDialog(
                 specs.forEach { spec ->
                     if (category == "Inimigos" && spec.key == "abilities") {
                         // Os atributos só são editáveis depois que o inimigo for salvo.
-                    } else if (spec.key == "creature" || spec.key == "catalogItem") {
-                        val source = if (spec.key == "creature") catalog.creatures.map { it.name } else catalog.items.map { it.name }
+                    } else if (spec.key == "creature") {
+                        var expanded by remember(spec.key) { mutableStateOf(false) }
+                        val query = values[spec.key].orEmpty()
+                        val normalizedQuery = query.trim()
+                        val matches = catalog.creatures
+                            .filter { creature ->
+                                normalizedQuery.isBlank() ||
+                                    listOf(creature.name, creature.type, creature.size, creature.challenge)
+                                        .any { it.contains(normalizedQuery, ignoreCase = true) }
+                            }
+                            .sortedWith(
+                                compareBy<SrdCreature> {
+                                    when {
+                                        normalizedQuery.isBlank() -> 2
+                                        it.name.equals(normalizedQuery, ignoreCase = true) -> 0
+                                        it.name.startsWith(normalizedQuery, ignoreCase = true) -> 1
+                                        else -> 2
+                                    }
+                                }.thenBy { it.name }
+                            )
+                        Column(
+                            Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = query,
+                                onValueChange = {
+                                    values[spec.key] = it
+                                    expanded = true
+                                },
+                                label = { Text(spec.label) },
+                                placeholder = { Text("Nome, tipo, tamanho ou ND") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                trailingIcon = {
+                                    if (query.isNotEmpty()) {
+                                        IconButton(onClick = { values[spec.key] = ""; expanded = true }) {
+                                            Icon(Icons.Default.Close, contentDescription = "Limpar pesquisa")
+                                        }
+                                    } else {
+                                        Icon(Icons.Default.Search, contentDescription = null)
+                                    }
+                                }
+                            )
+                            Text(
+                                if (normalizedQuery.isBlank()) "Catálogo SRD $ruleset · ${catalog.creatures.size} criaturas"
+                                else "${matches.size} resultado(s) · buscando por nome, tipo, tamanho ou ND",
+                                color = Muted,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            if (expanded) {
+                                if (matches.isEmpty()) {
+                                    Text(
+                                        "Nenhuma criatura encontrada. Tente outro nome, tipo ou ND.",
+                                        color = Muted,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    )
+                                } else {
+                                    Column(
+                                        Modifier.fillMaxWidth().heightIn(max = 260.dp)
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(vertical = 2.dp)
+                                    ) {
+                                        matches.take(if (normalizedQuery.isBlank()) 8 else 20).forEach { creature ->
+                                            Column(
+                                                Modifier.fillMaxWidth()
+                                                    .clickable {
+                                                        values[spec.key] = creature.name
+                                                        expanded = false
+                                                        values["creatureType"] = translateCreatureType(creature.type)
+                                                        values["size"] = translateCreatureSize(creature.size)
+                                                        values["challenge"] = creature.challenge
+                                                        values["armorClass"] = creature.armorClass
+                                                        values["hitPoints"] = creature.hitPoints
+                                                        values["speed"] = creature.speed
+                                                        values["abilities"] = creature.abilities
+                                                        val scores = parseMonsterAbilities(creature.abilities)
+                                                        monsterAbilityCodes.forEach { code ->
+                                                            values["ability_$code"] = (scores[code] ?: 10).toString()
+                                                        }
+                                                        attributeMethod = "CATALOG"
+                                                        values["senses"] = creature.senses
+                                                        values["resistances"] = creature.resistances
+                                                        values["traits"] = creature.traits
+                                                        values["actions"] = creature.actions
+                                                    }
+                                                    .padding(horizontal = 10.dp, vertical = 9.dp)
+                                            ) {
+                                                Text(creature.name, color = Parchment, fontWeight = FontWeight.SemiBold)
+                                                Text(
+                                                    "${translateCreatureSize(creature.size)} · ${translateCreatureType(creature.type)} · ND ${creature.challenge.ifBlank { "—" }}",
+                                                    color = Gold,
+                                                    style = MaterialTheme.typography.labelSmall
+                                                )
+                                                Text(
+                                                    "CA ${creature.armorClass.ifBlank { "—" }} · PV ${creature.hitPoints.ifBlank { "—" }}",
+                                                    color = Muted,
+                                                    style = MaterialTheme.typography.labelSmall
+                                                )
+                                            }
+                                            Divider(color = Muted.copy(alpha = .18f))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else if (spec.key == "catalogItem") {
+                        val source = catalog.items.map { it.name }
                         var expanded by remember(spec.key) { mutableStateOf(false) }
                         val query = values[spec.key].orEmpty()
                         val matches = source.filter { it.contains(query, ignoreCase = true) }.take(12)
@@ -651,34 +759,13 @@ private fun EntryEditorDialog(
                                     DropdownMenuItem(text = { Text(option) }, onClick = {
                                         values[spec.key] = option
                                         expanded = false
-                                        if (spec.key == "creature") {
-                                            catalog.creatures.firstOrNull { it.name == option }?.let { creature ->
-                                                values["creatureType"] = translateCreatureType(creature.type)
-                                                values["size"] = translateCreatureSize(creature.size)
-                                                values["challenge"] = creature.challenge
-                                                values["armorClass"] = creature.armorClass
-                                                values["hitPoints"] = creature.hitPoints
-                                                values["speed"] = creature.speed
-                                                values["abilities"] = creature.abilities
-                                                val scores = parseMonsterAbilities(creature.abilities)
-                                                monsterAbilityCodes.forEach { code ->
-                                                    values["ability_$code"] = (scores[code] ?: 10).toString()
-                                                }
-                                                attributeMethod = "CATALOG"
-                                                values["senses"] = creature.senses
-                                                values["resistances"] = creature.resistances
-                                                values["traits"] = creature.traits
-                                                values["actions"] = creature.actions
-                                            }
-                                        } else {
-                                            catalog.items.firstOrNull { it.name == option }?.let { item ->
-                                                values["rarity"] = translateRarity(item.rarity)
-                                                values["properties"] = item.description
-                                                values["attunement"] = item.attunement
-                                                values["value"] = item.cost
-                                                values["weight"] = item.weight
-                                                values["lootType"] = translateItemCategory(item.category, item.rarity)
-                                            }
+                                        catalog.items.firstOrNull { it.name == option }?.let { item ->
+                                            values["rarity"] = translateRarity(item.rarity)
+                                            values["properties"] = item.description
+                                            values["attunement"] = item.attunement
+                                            values["value"] = item.cost
+                                            values["weight"] = item.weight
+                                            values["lootType"] = translateItemCategory(item.category, item.rarity)
                                         }
                                     })
                                 }
