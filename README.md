@@ -56,9 +56,9 @@ Cada categoria possui campos específicos:
 - **Cidades:** porte, população, governo, economia, leis, defesa, bairros, pontos de interesse, facções, liderança, conflitos, ganchos e serviços.
 - **Anotações:** tipo, prioridade, visibilidade e relação com outros elementos.
 
-Os catálogos são incorporados à instalação e consultados localmente. Não há chamadas de API nem downloads durante o uso. Os nomes e descrições de referência permanecem no idioma original do compêndio (inglês); os formulários e seus rótulos são apresentados em português. O mestre pode editar os dados e também criar conteúdo próprio.
+Os catálogos são incorporados à instalação e consultados localmente. Não há chamadas de API nem downloads durante o uso. O idioma padrão do catálogo é Português (Brasil), com opção de alternar para inglês nas Configurações. Nomes de criaturas e de parte dos equipamentos, tamanhos, tipos, atributos, sentidos, deslocamentos, categorias e raridades têm localização em português. Quando um nome ainda não possui tradução cadastrada, o original é mantido. As descrições extensas de ações, características e itens continuam no inglês original; elas não são traduzidas automaticamente nem dependem de serviços externos. O mestre pode editar os dados e também criar conteúdo próprio.
 
-Os catálogos incluem, por edição, criaturas, itens mágicos, equipamentos, espécies, magias e condições do SRD. Eles não representam a totalidade dos livros comerciais de D&D: somente conteúdo de referência disponibilizado sob licença compatível é incorporado. A atribuição e as licenças estão em `app/src/main/assets/SRD_ATTRIBUTION.txt`.
+Os catálogos incluem, por edição, criaturas, itens mágicos, equipamentos, espécies, magias e condições do SRD. Eles não representam a totalidade dos livros comerciais de D&D: somente conteúdo de referência disponibilizado sob licença compatível é incorporado. A localização PT-BR é uma camada de apresentação do Mestrando; os arquivos originais do SRD permanecem preservados. A atribuição e as licenças estão em `app/src/main/assets/SRD_ATTRIBUTION.txt`.
 
 ## Tecnologias
 
