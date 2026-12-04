@@ -7,15 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoStories
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Diamond
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Gavel
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Notes
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,9 +17,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavType
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
+import androidx.navigation.compose.*
 import androidx.navigation.navArgument
 import com.mestrando.app.data.Campaign
 import com.mestrando.app.data.GameSession
@@ -38,11 +28,8 @@ private val Panel = Color(0xFF1B222C)
 private val Gold = Color(0xFFD6AD62)
 private val Parchment = Color(0xFFE9DFC9)
 private val Muted = Color(0xFF9AA5B3)
-private val Palette = darkColorScheme(
-    primary = Gold, onPrimary = Ink, secondary = Parchment,
-    background = Ink, surface = Panel, onBackground = Parchment,
-    onSurface = Parchment, onSurfaceVariant = Muted
-)
+private val Palette = darkColorScheme(primary = Gold, onPrimary = Ink, secondary = Parchment,
+    background = Ink, surface = Panel, onBackground = Parchment, onSurface = Parchment, onSurfaceVariant = Muted)
 
 @Composable
 fun MestrandoApp(vm: MestrandoViewModel) {
@@ -50,16 +37,12 @@ fun MestrandoApp(vm: MestrandoViewModel) {
         Surface(Modifier.fillMaxSize(), color = Ink) {
             val nav = rememberNavController()
             NavHost(navController = nav, startDestination = "campaigns") {
-                composable("campaigns") {
-                    CampaignsScreen(vm) { nav.navigate("campaign/${it.id}") }
-                }
+                composable("campaigns") { CampaignsScreen(vm) { nav.navigate("campaign/${it.id}") } }
                 composable("campaign/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
                     val id = entry.arguments?.getLong("id") ?: return@composable
                     val campaigns by vm.campaigns.collectAsState(initial = emptyList())
                     campaigns.firstOrNull { it.id == id }?.let { campaign ->
-                        CampaignScreen(campaign, vm, { nav.popBackStack() }) {
-                            nav.navigate("session/${it.id}")
-                        }
+                        CampaignScreen(campaign, vm, { nav.popBackStack() }) { nav.navigate("session/${it.id}") }
                     }
                 }
                 composable("session/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
@@ -75,58 +58,53 @@ fun MestrandoApp(vm: MestrandoViewModel) {
 @Composable
 private fun CampaignsScreen(vm: MestrandoViewModel, onOpen: (Campaign) -> Unit) {
     val campaigns by vm.campaigns.collectAsState(initial = emptyList())
-    var dialog by remember { mutableStateOf(false) }
-    Scaffold(
-        containerColor = Ink,
-        topBar = { TopAppBar(title = {
-            Column {
-                Text("MESTRANDO", color = Gold, fontWeight = FontWeight.Black)
-                Text("Seu grimório de campanhas", color = Muted, style = MaterialTheme.typography.labelSmall)
-            }
-        }, colors = barColors()) },
-        floatingActionButton = {
-            FloatingActionButton(onClick = { dialog = true }, containerColor = Gold, contentColor = Ink) {
-                Icon(Icons.Default.Add, "Nova campanha")
-            }
-        }
+    var create by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Campaign?>(null) }
+    var deleting by remember { mutableStateOf<Campaign?>(null) }
+    Scaffold(containerColor = Ink,
+        topBar = { TopAppBar(title = { Column {
+            Text("MESTRANDO", color = Gold, fontWeight = FontWeight.Black)
+            Text("Seu grimório de campanhas", color = Muted, style = MaterialTheme.typography.labelSmall)
+        } }, colors = barColors()) },
+        floatingActionButton = { FloatingActionButton(onClick = { create = true }, containerColor = Gold, contentColor = Ink) {
+            Icon(Icons.Default.Add, "Nova campanha")
+        } }
     ) { padding ->
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { Heading("Suas campanhas", "${campaigns.size} aventuras") }
-            if (campaigns.isEmpty()) item {
-                Empty("Nenhuma campanha por aqui", "Crie sua primeira campanha e comece a preparar a próxima aventura.")
-            }
+            if (campaigns.isEmpty()) item { Empty("Nenhuma campanha por aqui", "Crie sua primeira campanha e comece a preparar a próxima aventura.") }
             items(campaigns, key = { it.id }) { item ->
-                CampaignCard(item, { onOpen(item) }, { vm.removeCampaign(item) })
+                CampaignCard(item, { onOpen(item) }, { editing = item }, { deleting = item })
             }
         }
     }
-    if (dialog) CreateDialog("Nova campanha", "Nome da campanha", "Premissa ou descrição",
-        { dialog = false }) { name, description ->
-        vm.addCampaign(name, description); dialog = false
-    }
+    if (create) EditFieldsDialog("Nova campanha", "Nome da campanha", "Premissa ou descrição", "", "",
+        { create = false }) { name, desc -> vm.addCampaign(name, desc); create = false }
+    editing?.let { item -> EditFieldsDialog("Editar campanha", "Nome da campanha", "Premissa ou descrição",
+        item.name, item.description, { editing = null }) { name, desc ->
+        vm.updateCampaign(item.copy(name = name, description = desc)); editing = null
+    } }
+    deleting?.let { item -> ConfirmDeleteDialog("Excluir campanha?", "A campanha e todas as sessões e registros vinculados serão apagados.",
+        { deleting = null }) { vm.removeCampaign(item); deleting = null } }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CampaignScreen(campaign: Campaign, vm: MestrandoViewModel, onBack: () -> Unit, onOpen: (GameSession) -> Unit) {
     val sessions by vm.sessions(campaign.id).collectAsState(initial = emptyList())
-    var dialog by remember { mutableStateOf(false) }
-    Scaffold(
-        containerColor = Ink,
-        topBar = { TopAppBar(
-            title = { Text(campaign.name, color = Parchment, fontWeight = FontWeight.Bold) },
+    var create by remember { mutableStateOf(false) }
+    var editCampaign by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<GameSession?>(null) }
+    var deleting by remember { mutableStateOf<GameSession?>(null) }
+    Scaffold(containerColor = Ink,
+        topBar = { TopAppBar(title = { Text(campaign.name, color = Parchment, fontWeight = FontWeight.Bold) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar") } },
-            colors = barColors()
-        ) },
-        floatingActionButton = {
-            FloatingActionButton(onClick = { dialog = true }, containerColor = Gold, contentColor = Ink) {
-                Icon(Icons.Default.Add, "Nova sessão")
-            }
-        }
+            actions = { IconButton(onClick = { editCampaign = true }) { Icon(Icons.Default.Edit, "Editar campanha") } },
+            colors = barColors()) },
+        floatingActionButton = { FloatingActionButton(onClick = { create = true }, containerColor = Gold, contentColor = Ink) {
+            Icon(Icons.Default.Add, "Nova sessão")
+        } }
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -139,14 +117,22 @@ private fun CampaignScreen(campaign: Campaign, vm: MestrandoViewModel, onBack: (
             }
             if (sessions.isEmpty()) item { Empty("A aventura ainda não começou", "Adicione uma sessão para organizar os acontecimentos.") }
             items(sessions, key = { it.id }) { item ->
-                SessionCard(item, { onOpen(item) }, { vm.removeSession(item) })
+                SessionCard(item, { onOpen(item) }, { editing = item }, { deleting = item })
             }
         }
     }
-    if (dialog) CreateDialog("Nova sessão", "Título da sessão", "Resumo ou preparação",
-        { dialog = false }) { title, summary ->
-        vm.addSession(campaign.id, title, summary); dialog = false
+    if (create) EditFieldsDialog("Nova sessão", "Título da sessão", "Resumo ou preparação", "", "",
+        { create = false }) { title, summary -> vm.addSession(campaign.id, title, summary); create = false }
+    if (editCampaign) EditFieldsDialog("Editar campanha", "Nome da campanha", "Premissa ou descrição",
+        campaign.name, campaign.description, { editCampaign = false }) { name, desc ->
+        vm.updateCampaign(campaign.copy(name = name, description = desc)); editCampaign = false
     }
+    editing?.let { item -> EditFieldsDialog("Editar sessão", "Título da sessão", "Resumo ou preparação",
+        item.title, item.summary, { editing = null }) { title, summary ->
+        vm.updateSession(item.copy(title = title, summary = summary)); editing = null
+    } }
+    deleting?.let { item -> ConfirmDeleteDialog("Excluir sessão?", "Todos os registros desta sessão também serão apagados.",
+        { deleting = null }) { vm.removeSession(item); deleting = null } }
 }
 
 private data class Category(val name: String, val icon: ImageVector)
@@ -155,24 +141,21 @@ private data class Category(val name: String, val icon: ImageVector)
 @Composable
 private fun SessionScreen(sessionId: Long, vm: MestrandoViewModel, onBack: () -> Unit) {
     val entries by vm.entries(sessionId).collectAsState(initial = emptyList())
-    val categories = listOf(
-        Category("NPCs", Icons.Default.Groups), Category("Inimigos", Icons.Default.Gavel),
+    val categories = listOf(Category("NPCs", Icons.Default.Groups), Category("Inimigos", Icons.Default.Gavel),
         Category("Loots", Icons.Default.Diamond), Category("Dungeons", Icons.Default.Shield),
-        Category("Cidades", Icons.Default.LocationOn), Category("Anotações", Icons.Default.Notes)
-    )
+        Category("Cidades", Icons.Default.LocationOn), Category("Anotações", Icons.Default.Notes))
     var selected by remember { mutableStateOf("NPCs") }
-    var dialog by remember { mutableStateOf(false) }
+    var create by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<SessionEntry?>(null) }
+    var deleting by remember { mutableStateOf<SessionEntry?>(null) }
     val filtered = entries.filter { it.category == selected }
-    Scaffold(
-        containerColor = Ink,
+    Scaffold(containerColor = Ink,
         topBar = { TopAppBar(title = { Text("Preparação da sessão", color = Parchment) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar") } },
             colors = barColors()) },
-        floatingActionButton = {
-            FloatingActionButton(onClick = { dialog = true }, containerColor = Gold, contentColor = Ink) {
-                Icon(Icons.Default.Add, "Adicionar item")
-            }
-        }
+        floatingActionButton = { FloatingActionButton(onClick = { create = true }, containerColor = Gold, contentColor = Ink) {
+            Icon(Icons.Default.Add, "Adicionar item")
+        } }
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -181,22 +164,26 @@ private fun SessionScreen(sessionId: Long, vm: MestrandoViewModel, onBack: () ->
                 Spacer(Modifier.height(8.dp))
                 categories.chunked(2).forEach { pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
-                        pair.forEach { category ->
-                            CategoryTile(category, selected == category.name, Modifier.weight(1f)) { selected = category.name }
-                        }
+                        pair.forEach { category -> CategoryTile(category, selected == category.name, Modifier.weight(1f)) { selected = category.name } }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
                 Heading(selected, "${filtered.size} itens")
             }
             if (filtered.isEmpty()) item { Empty("Nada registrado ainda", "Toque em + para adicionar o primeiro item.") }
-            items(filtered, key = { it.id }) { item -> EntryCard(item) { vm.removeEntry(item) } }
+            items(filtered, key = { it.id }) { item ->
+                EntryCard(item, { editing = item }, { deleting = item })
+            }
         }
     }
-    if (dialog) CreateDialog("Adicionar em $selected", "Nome", "Descrição e detalhes",
-        { dialog = false }) { title, description ->
-        vm.addEntry(sessionId, selected, title, description); dialog = false
-    }
+    if (create) EditFieldsDialog("Adicionar em $selected", "Nome", "Descrição e detalhes", "", "",
+        { create = false }) { title, description -> vm.addEntry(sessionId, selected, title, description); create = false }
+    editing?.let { item -> EditFieldsDialog("Editar ${item.category}", "Nome", "Descrição e detalhes",
+        item.title, item.description, { editing = null }) { title, desc ->
+        vm.updateEntry(item.copy(title = title, description = desc)); editing = null
+    } }
+    deleting?.let { item -> ConfirmDeleteDialog("Excluir item?", "${item.title} será removido desta sessão.",
+        { deleting = null }) { vm.removeEntry(item); deleting = null } }
 }
 
 @Composable
@@ -212,7 +199,7 @@ private fun CategoryTile(category: Category, selected: Boolean, modifier: Modifi
 }
 
 @Composable
-private fun CampaignCard(item: Campaign, onClick: () -> Unit, onDelete: () -> Unit) {
+private fun CampaignCard(item: Campaign, onClick: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick), shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Panel)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -222,13 +209,14 @@ private fun CampaignCard(item: Campaign, onClick: () -> Unit, onDelete: () -> Un
                 Text(item.description.ifBlank { "Uma nova aventura aguarda." }, color = Muted,
                     style = MaterialTheme.typography.bodySmall, maxLines = 2)
             }
+            IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "Editar", tint = Muted) }
             IconButton(onClick = onDelete) { Icon(Icons.Default.DeleteOutline, "Excluir", tint = Muted) }
         }
     }
 }
 
 @Composable
-private fun SessionCard(item: GameSession, onClick: () -> Unit, onDelete: () -> Unit) {
+private fun SessionCard(item: GameSession, onClick: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick), shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = Panel)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -236,19 +224,21 @@ private fun SessionCard(item: GameSession, onClick: () -> Unit, onDelete: () -> 
                 Text(item.title, color = Parchment, fontWeight = FontWeight.Bold)
                 Text(item.summary.ifBlank { "Sessão sem resumo." }, color = Muted, style = MaterialTheme.typography.bodySmall)
             }
+            IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "Editar", tint = Muted) }
             IconButton(onClick = onDelete) { Icon(Icons.Default.DeleteOutline, "Excluir", tint = Muted) }
         }
     }
 }
 
 @Composable
-private fun EntryCard(item: SessionEntry, onDelete: () -> Unit) {
+private fun EntryCard(item: SessionEntry, onEdit: () -> Unit, onDelete: () -> Unit) {
     Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(item.title, color = Parchment, fontWeight = FontWeight.SemiBold)
                 if (item.description.isNotBlank()) Text(item.description, color = Muted, style = MaterialTheme.typography.bodySmall)
             }
+            IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "Editar", tint = Muted) }
             IconButton(onClick = onDelete) { Icon(Icons.Default.DeleteOutline, "Excluir", tint = Muted) }
         }
     }
@@ -273,30 +263,29 @@ private fun Empty(title: String, message: String) {
 }
 
 @Composable
-private fun CreateDialog(
-    title: String, nameLabel: String, descriptionLabel: String,
-    onDismiss: () -> Unit, onSave: (String, String) -> Unit
-) {
-    var name by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text(nameLabel) }, singleLine = true)
-                OutlinedTextField(description, { description = it }, label = { Text(descriptionLabel) }, minLines = 2)
-            }
-        },
-        confirmButton = { TextButton(onClick = { onSave(name, description) }, enabled = name.isNotBlank()) { Text("Salvar") } },
+private fun EditFieldsDialog(title: String, nameLabel: String, descriptionLabel: String,
+    initialName: String, initialDescription: String, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+    var name by remember(title, initialName) { mutableStateOf(initialName) }
+    var description by remember(title, initialDescription) { mutableStateOf(initialDescription) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(name, { name = it }, label = { Text(nameLabel) }, singleLine = true)
+            OutlinedTextField(description, { description = it }, label = { Text(descriptionLabel) }, minLines = 2)
+        }
+    }, confirmButton = { TextButton(onClick = { onSave(name.trim(), description.trim()) }, enabled = name.isNotBlank()) { Text("Salvar") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
-        containerColor = Panel, titleContentColor = Parchment, textContentColor = Parchment
-    )
+        containerColor = Panel, titleContentColor = Parchment, textContentColor = Parchment)
+}
+
+@Composable
+private fun ConfirmDeleteDialog(title: String, message: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = { Text(message) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Excluir", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        containerColor = Panel, titleContentColor = Parchment, textContentColor = Muted)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun barColors() = TopAppBarDefaults.topAppBarColors(
-    containerColor = Ink, titleContentColor = Parchment,
-    navigationIconContentColor = Parchment, actionIconContentColor = Gold
-)
+private fun barColors() = TopAppBarDefaults.topAppBarColors(containerColor = Ink,
+    titleContentColor = Parchment, navigationIconContentColor = Parchment, actionIconContentColor = Gold)
