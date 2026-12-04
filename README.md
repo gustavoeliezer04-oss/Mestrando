@@ -138,3 +138,5 @@ O Mestrando está em fase inicial de desenvolvimento. As funcionalidades listada
 ---
 
 **Mestrando — prepare melhor. Conduza sua aventura.**
+
+<!-- temporary CI trigger -->
