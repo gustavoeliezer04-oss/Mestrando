@@ -109,7 +109,7 @@ object SrdCatalog {
                 traits = monster.optJSONArray("special_abilities").toObjectList()
                     .joinToString("\n") { "${if (portuguese) SrdLocalization.featureName(it.optString("name")) else it.optString("name")}: ${it.optString("desc")}" },
                 actions = monster.optJSONArray("actions").toObjectList()
-                    .joinToString("\n") { "${it.optString("name")}: ${it.optString("desc")}" }
+                    .joinToString("\n") { "${if (portuguese) SrdLocalization.featureName(it.optString("name")) else it.optString("name")}: ${it.optString("desc")}" }
             )
         }.filter { it.name.isNotBlank() }.sortedBy { it.displayName }
 
