@@ -36,7 +36,11 @@ fun MestrandoApp(vm: MestrandoViewModel) {
     MaterialTheme(colorScheme = Palette) {
         Surface(Modifier.fillMaxSize(), color = Ink) {
             val nav = rememberNavController()
-            NavHost(navController = nav, startDestination = "campaigns") {
+            NavHost(navController = nav, startDestination = "home") {
+                composable("home") { HomeScreen(
+                    onMaster = { nav.navigate("campaigns") },
+                    onPlayer = { }
+                ) }
                 composable("campaigns") { CampaignsScreen(vm) { nav.navigate("campaign/${it.id}") } }
                 composable("campaign/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
                     val id = entry.arguments?.getLong("id") ?: return@composable
@@ -50,6 +54,83 @@ fun MestrandoApp(vm: MestrandoViewModel) {
                     SessionScreen(id, vm) { nav.popBackStack() }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HomeScreen(onMaster: () -> Unit, onPlayer: () -> Unit) {
+    var playerNotice by remember { mutableStateOf(false) }
+    Box(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Text(
+                "MESTRANDO",
+                color = Gold,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Black
+            )
+            Text(
+                "Sua próxima aventura começa aqui",
+                color = Muted,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Spacer(Modifier.height(14.dp))
+            RoleTile(
+                symbol = "♛",
+                title = "MESTRE",
+                subtitle = "Prepare campanhas e conduza aventuras",
+                onClick = onMaster
+            )
+            RoleTile(
+                symbol = "⚔",
+                title = "JOGADOR",
+                subtitle = "Acesse sua ficha e acompanhe sua jornada",
+                onClick = { playerNotice = true }
+            )
+        }
+    }
+    if (playerNotice) {
+        AlertDialog(
+            onDismissRequest = { playerNotice = false },
+            title = { Text("Área do jogador") },
+            text = { Text("Essa área ainda está em desenvolvimento. Por enquanto, o Mestrando está focado nas ferramentas do mestre.") },
+            confirmButton = {
+                TextButton(onClick = { playerNotice = false }) { Text("Entendi") }
+            },
+            containerColor = Panel,
+            titleContentColor = Parchment,
+            textContentColor = Muted
+        )
+    }
+}
+
+@Composable
+private fun RoleTile(symbol: String, title: String, subtitle: String, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().height(154.dp).clickable(onClick = onClick),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            Text(symbol, color = Gold, style = MaterialTheme.typography.displayMedium)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(title, color = Parchment, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            Spacer(Modifier.weight(1f))
+            Icon(Icons.Default.ChevronRight, contentDescription = "Abrir", tint = Gold)
         }
     }
 }
