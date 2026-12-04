@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.mestrando.app.data.Campaign
+import com.mestrando.app.data.CampaignMap
 import com.mestrando.app.data.GameSession
 import com.mestrando.app.data.MestrandoDao
 import com.mestrando.app.data.SessionEntry
@@ -15,6 +16,8 @@ class MestrandoViewModel(private val dao: MestrandoDao) : ViewModel() {
     fun sessions(campaignId: Long): Flow<List<GameSession>> = dao.observeSessions(campaignId)
     fun entries(sessionId: Long): Flow<List<SessionEntry>> = dao.observeEntries(sessionId)
     fun campaignEntries(campaignId: Long): Flow<List<SessionEntry>> = dao.observeCampaignEntries(campaignId)
+    fun campaignMap(campaignId: Long): Flow<CampaignMap?> = dao.observeCampaignMap(campaignId)
+    fun saveCampaignMap(map: CampaignMap) = viewModelScope.launch { dao.saveCampaignMap(map) }
     fun rulesetForSession(sessionId: Long): Flow<String?> = dao.observeRulesetForSession(sessionId)
 
     fun addCampaign(name: String, description: String, ruleset: String) = viewModelScope.launch {
