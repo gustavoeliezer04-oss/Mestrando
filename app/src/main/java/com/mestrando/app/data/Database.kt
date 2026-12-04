@@ -65,18 +65,21 @@ interface MestrandoDao {
     fun observeCampaigns(): Flow<List<Campaign>>
 
     @Insert suspend fun insertCampaign(campaign: Campaign)
+    @androidx.room.Update suspend fun updateCampaign(campaign: Campaign)
     @Delete suspend fun deleteCampaign(campaign: Campaign)
 
     @Query("SELECT * FROM sessions WHERE campaignId = :campaignId ORDER BY createdAt DESC")
     fun observeSessions(campaignId: Long): Flow<List<GameSession>>
 
     @Insert suspend fun insertSession(session: GameSession)
+    @androidx.room.Update suspend fun updateSession(session: GameSession)
     @Delete suspend fun deleteSession(session: GameSession)
 
     @Query("SELECT * FROM entries WHERE sessionId = :sessionId ORDER BY createdAt DESC")
     fun observeEntries(sessionId: Long): Flow<List<SessionEntry>>
 
     @Insert suspend fun insertEntry(entry: SessionEntry)
+    @androidx.room.Update suspend fun updateEntry(entry: SessionEntry)
     @Delete suspend fun deleteEntry(entry: SessionEntry)
 }
 
