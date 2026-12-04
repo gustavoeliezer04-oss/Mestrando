@@ -131,6 +131,7 @@ private fun HomeScreen(onMaster: () -> Unit, onPlayer: () -> Unit, onSettings: (
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsScreen(language: String, onLanguageChange: (String) -> Unit, onBack: () -> Unit) {
     Scaffold(
