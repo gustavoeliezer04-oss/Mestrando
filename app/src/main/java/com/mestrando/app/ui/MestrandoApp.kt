@@ -160,11 +160,11 @@ private fun CampaignsScreen(vm: MestrandoViewModel, onOpen: (Campaign) -> Unit) 
             }
         }
     }
-    if (create) EditFieldsDialog("Nova campanha", "Nome da campanha", "Premissa ou descrição", "", "",
-        { create = false }) { name, desc -> vm.addCampaign(name, desc); create = false }
-    editing?.let { item -> EditFieldsDialog("Editar campanha", "Nome da campanha", "Premissa ou descrição",
-        item.name, item.description, { editing = null }) { name, desc ->
-        vm.updateCampaign(item.copy(name = name, description = desc)); editing = null
+    if (create) CampaignDialog(null, { create = false }) { name, desc, ruleset ->
+        vm.addCampaign(name, desc, ruleset); create = false
+    }
+    editing?.let { item -> CampaignDialog(item, { editing = null }) { name, desc, ruleset ->
+        vm.updateCampaign(item.copy(name = name, description = desc, ruleset = ruleset)); editing = null
     } }
     deleting?.let { item -> ConfirmDeleteDialog("Excluir campanha?", "A campanha e todas as sessões e registros vinculados serão apagados.",
         { deleting = null }) { vm.removeCampaign(item); deleting = null } }
@@ -193,6 +193,8 @@ private fun CampaignScreen(campaign: Campaign, vm: MestrandoViewModel, onBack: (
                 Text("CAMPANHA", color = Gold, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
                 Text(campaign.description.ifBlank { "Sem descrição cadastrada." }, color = Muted)
+                Spacer(Modifier.height(8.dp))
+                RulesetLabel(campaign.ruleset)
                 Spacer(Modifier.height(20.dp))
                 Heading("Sessões", "${sessions.size} registradas")
             }
@@ -289,6 +291,8 @@ private fun CampaignCard(item: Campaign, onClick: () -> Unit, onEdit: () -> Unit
                 Text(item.name, color = Parchment, fontWeight = FontWeight.Bold)
                 Text(item.description.ifBlank { "Uma nova aventura aguarda." }, color = Muted,
                     style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                Spacer(Modifier.height(5.dp))
+                RulesetLabel(item.ruleset)
             }
             IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "Editar", tint = Muted) }
             IconButton(onClick = onDelete) { Icon(Icons.Default.DeleteOutline, "Excluir", tint = Muted) }
@@ -340,6 +344,56 @@ private fun Empty(title: String, message: String) {
         Spacer(Modifier.height(12.dp))
         Text(title, color = Parchment, fontWeight = FontWeight.Bold)
         Text(message, color = Muted, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun CampaignDialog(
+    campaign: Campaign?,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String) -> Unit
+) {
+    var name by remember(campaign?.id) { mutableStateOf(campaign?.name.orEmpty()) }
+    var description by remember(campaign?.id) { mutableStateOf(campaign?.description.orEmpty()) }
+    var ruleset by remember(campaign?.id) { mutableStateOf(campaign?.ruleset ?: "2024") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (campaign == null) "Nova campanha" else "Editar campanha") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Nome da campanha") }, singleLine = true)
+                OutlinedTextField(description, { description = it }, label = { Text("Premissa ou descrição") }, minLines = 2)
+                Text("VERSÃO DAS REGRAS", color = Gold, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text("Escolha a edição usada nesta campanha. Isso orientará as sugestões e ferramentas do mestre.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = ruleset == "2014",
+                        onClick = { ruleset = "2014" },
+                        label = { Text("D&D 5e · 2014") }
+                    )
+                    FilterChip(
+                        selected = ruleset == "2024",
+                        onClick = { ruleset = "2024" },
+                        label = { Text("D&D 5e · 2024") }
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(name.trim(), description.trim(), ruleset) }, enabled = name.isNotBlank()) { Text("Salvar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        containerColor = Panel, titleContentColor = Parchment, textContentColor = Parchment
+    )
+}
+
+@Composable
+private fun RulesetLabel(ruleset: String) {
+    val label = if (ruleset == "2014") "D&D 5e · 2014" else "D&D 5e revisado · 2024"
+    Surface(color = Gold.copy(alpha = .14f), shape = RoundedCornerShape(50)) {
+        Text(label, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            color = Gold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
     }
 }
 
