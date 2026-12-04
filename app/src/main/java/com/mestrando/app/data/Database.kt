@@ -2,6 +2,7 @@ package com.mestrando.app.data
 
 import android.content.Context
 import androidx.room.Dao
+import androidx.room.ColumnInfo
 import androidx.room.Database
 import androidx.room.Delete
 import androidx.room.Entity
@@ -21,7 +22,7 @@ data class Campaign(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val description: String = "",
-    val ruleset: String = "2024",
+    @ColumnInfo(defaultValue = "'2024'") val ruleset: String = "2024",
     val createdAt: Long = System.currentTimeMillis()
 )
 
