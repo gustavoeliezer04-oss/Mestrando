@@ -1,0 +1,75 @@
+package com.mestrando.app.data
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Delete
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import kotlinx.coroutines.flow.Flow
+
+@Entity(tableName = "campaigns")
+data class Campaign(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val description: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "sessions")
+data class GameSession(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val campaignId: Long,
+    val title: String,
+    val summary: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "entries")
+data class SessionEntry(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sessionId: Long,
+    val category: String,
+    val title: String,
+    val description: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Dao
+interface MestrandoDao {
+    @Query("SELECT * FROM campaigns ORDER BY createdAt DESC")
+    fun observeCampaigns(): Flow<List<Campaign>>
+
+    @Insert suspend fun insertCampaign(campaign: Campaign)
+    @Delete suspend fun deleteCampaign(campaign: Campaign)
+
+    @Query("SELECT * FROM sessions WHERE campaignId = :campaignId ORDER BY createdAt DESC")
+    fun observeSessions(campaignId: Long): Flow<List<GameSession>>
+
+    @Insert suspend fun insertSession(session: GameSession)
+    @Delete suspend fun deleteSession(session: GameSession)
+
+    @Query("SELECT * FROM entries WHERE sessionId = :sessionId ORDER BY createdAt DESC")
+    fun observeEntries(sessionId: Long): Flow<List<SessionEntry>>
+
+    @Insert suspend fun insertEntry(entry: SessionEntry)
+    @Delete suspend fun deleteEntry(entry: SessionEntry)
+}
+
+@Database(entities = [Campaign::class, GameSession::class, SessionEntry::class], version = 1, exportSchema = false)
+abstract class MestrandoDatabase : RoomDatabase() {
+    abstract fun dao(): MestrandoDao
+
+    companion object {
+        @Volatile private var instance: MestrandoDatabase? = null
+        fun get(context: Context): MestrandoDatabase = instance ?: synchronized(this) {
+            instance ?: Room.databaseBuilder(
+                context.applicationContext, MestrandoDatabase::class.java, "mestrando.db"
+            ).build().also { instance = it }
+        }
+    }
+}
