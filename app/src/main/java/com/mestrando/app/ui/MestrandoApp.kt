@@ -36,7 +36,11 @@ fun MestrandoApp(vm: MestrandoViewModel) {
     MaterialTheme(colorScheme = Palette) {
         Surface(Modifier.fillMaxSize(), color = Ink) {
             val nav = rememberNavController()
-            NavHost(navController = nav, startDestination = "campaigns") {
+            NavHost(navController = nav, startDestination = "home") {
+                composable("home") { HomeScreen(
+                    onMaster = { nav.navigate("campaigns") },
+                    onPlayer = { }
+                ) }
                 composable("campaigns") { CampaignsScreen(vm) { nav.navigate("campaign/${it.id}") } }
                 composable("campaign/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
                     val id = entry.arguments?.getLong("id") ?: return@composable
@@ -50,6 +54,83 @@ fun MestrandoApp(vm: MestrandoViewModel) {
                     SessionScreen(id, vm) { nav.popBackStack() }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HomeScreen(onMaster: () -> Unit, onPlayer: () -> Unit) {
+    var playerNotice by remember { mutableStateOf(false) }
+    Box(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Text(
+                "MESTRANDO",
+                color = Gold,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Black
+            )
+            Text(
+                "Sua próxima aventura começa aqui",
+                color = Muted,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Spacer(Modifier.height(14.dp))
+            RoleTile(
+                symbol = "♛",
+                title = "MESTRE",
+                subtitle = "Prepare campanhas e conduza aventuras",
+                onClick = onMaster
+            )
+            RoleTile(
+                symbol = "⚔",
+                title = "JOGADOR",
+                subtitle = "Acesse sua ficha e acompanhe sua jornada",
+                onClick = { playerNotice = true }
+            )
+        }
+    }
+    if (playerNotice) {
+        AlertDialog(
+            onDismissRequest = { playerNotice = false },
+            title = { Text("Área do jogador") },
+            text = { Text("Essa área ainda está em desenvolvimento. Por enquanto, o Mestrando está focado nas ferramentas do mestre.") },
+            confirmButton = {
+                TextButton(onClick = { playerNotice = false }) { Text("Entendi") }
+            },
+            containerColor = Panel,
+            titleContentColor = Parchment,
+            textContentColor = Muted
+        )
+    }
+}
+
+@Composable
+private fun RoleTile(symbol: String, title: String, subtitle: String, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().height(154.dp).clickable(onClick = onClick),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            Text(symbol, color = Gold, style = MaterialTheme.typography.displayMedium)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(title, color = Parchment, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            Spacer(Modifier.weight(1f))
+            Icon(Icons.Default.ChevronRight, contentDescription = "Abrir", tint = Gold)
         }
     }
 }
@@ -79,11 +160,11 @@ private fun CampaignsScreen(vm: MestrandoViewModel, onOpen: (Campaign) -> Unit) 
             }
         }
     }
-    if (create) EditFieldsDialog("Nova campanha", "Nome da campanha", "Premissa ou descrição", "", "",
-        { create = false }) { name, desc -> vm.addCampaign(name, desc); create = false }
-    editing?.let { item -> EditFieldsDialog("Editar campanha", "Nome da campanha", "Premissa ou descrição",
-        item.name, item.description, { editing = null }) { name, desc ->
-        vm.updateCampaign(item.copy(name = name, description = desc)); editing = null
+    if (create) CampaignDialog(null, { create = false }) { name, desc, ruleset ->
+        vm.addCampaign(name, desc, ruleset); create = false
+    }
+    editing?.let { item -> CampaignDialog(item, { editing = null }) { name, desc, ruleset ->
+        vm.updateCampaign(item.copy(name = name, description = desc, ruleset = ruleset)); editing = null
     } }
     deleting?.let { item -> ConfirmDeleteDialog("Excluir campanha?", "A campanha e todas as sessões e registros vinculados serão apagados.",
         { deleting = null }) { vm.removeCampaign(item); deleting = null } }
@@ -112,6 +193,8 @@ private fun CampaignScreen(campaign: Campaign, vm: MestrandoViewModel, onBack: (
                 Text("CAMPANHA", color = Gold, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
                 Text(campaign.description.ifBlank { "Sem descrição cadastrada." }, color = Muted)
+                Spacer(Modifier.height(8.dp))
+                RulesetLabel(campaign.ruleset)
                 Spacer(Modifier.height(20.dp))
                 Heading("Sessões", "${sessions.size} registradas")
             }
@@ -123,9 +206,9 @@ private fun CampaignScreen(campaign: Campaign, vm: MestrandoViewModel, onBack: (
     }
     if (create) EditFieldsDialog("Nova sessão", "Título da sessão", "Resumo ou preparação", "", "",
         { create = false }) { title, summary -> vm.addSession(campaign.id, title, summary); create = false }
-    if (editCampaign) EditFieldsDialog("Editar campanha", "Nome da campanha", "Premissa ou descrição",
-        campaign.name, campaign.description, { editCampaign = false }) { name, desc ->
-        vm.updateCampaign(campaign.copy(name = name, description = desc)); editCampaign = false
+    if (editCampaign) CampaignDialog(campaign, { editCampaign = false }) { name, desc, ruleset ->
+        vm.updateCampaign(campaign.copy(name = name, description = desc, ruleset = ruleset))
+        editCampaign = false
     }
     editing?.let { item -> EditFieldsDialog("Editar sessão", "Título da sessão", "Resumo ou preparação",
         item.title, item.summary, { editing = null }) { title, summary ->
@@ -208,6 +291,8 @@ private fun CampaignCard(item: Campaign, onClick: () -> Unit, onEdit: () -> Unit
                 Text(item.name, color = Parchment, fontWeight = FontWeight.Bold)
                 Text(item.description.ifBlank { "Uma nova aventura aguarda." }, color = Muted,
                     style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                Spacer(Modifier.height(5.dp))
+                RulesetLabel(item.ruleset)
             }
             IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "Editar", tint = Muted) }
             IconButton(onClick = onDelete) { Icon(Icons.Default.DeleteOutline, "Excluir", tint = Muted) }
@@ -259,6 +344,56 @@ private fun Empty(title: String, message: String) {
         Spacer(Modifier.height(12.dp))
         Text(title, color = Parchment, fontWeight = FontWeight.Bold)
         Text(message, color = Muted, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun CampaignDialog(
+    campaign: Campaign?,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String) -> Unit
+) {
+    var name by remember(campaign?.id) { mutableStateOf(campaign?.name.orEmpty()) }
+    var description by remember(campaign?.id) { mutableStateOf(campaign?.description.orEmpty()) }
+    var ruleset by remember(campaign?.id) { mutableStateOf(campaign?.ruleset ?: "2024") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (campaign == null) "Nova campanha" else "Editar campanha") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Nome da campanha") }, singleLine = true)
+                OutlinedTextField(description, { description = it }, label = { Text("Premissa ou descrição") }, minLines = 2)
+                Text("VERSÃO DAS REGRAS", color = Gold, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text("Escolha a edição usada nesta campanha. Isso orientará as sugestões e ferramentas do mestre.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = ruleset == "2014",
+                        onClick = { ruleset = "2014" },
+                        label = { Text("D&D 5e · 2014") }
+                    )
+                    FilterChip(
+                        selected = ruleset == "2024",
+                        onClick = { ruleset = "2024" },
+                        label = { Text("D&D 5e · 2024") }
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(name.trim(), description.trim(), ruleset) }, enabled = name.isNotBlank()) { Text("Salvar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        containerColor = Panel, titleContentColor = Parchment, textContentColor = Parchment
+    )
+}
+
+@Composable
+private fun RulesetLabel(ruleset: String) {
+    val label = if (ruleset == "2014") "D&D 5e · 2014" else "D&D 5e revisado · 2024"
+    Surface(color = Gold.copy(alpha = .14f), shape = RoundedCornerShape(50)) {
+        Text(label, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            color = Gold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
     }
 }
 
