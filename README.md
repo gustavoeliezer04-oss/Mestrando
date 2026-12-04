@@ -16,10 +16,11 @@ O projeto está em desenvolvimento e sua primeira versão está concentrada no f
 - **Campanhas:** criação, edição, listagem e exclusão de campanhas.
 - **Edição de regras por campanha:** seleção entre D&D 5e (2014) e D&D 5e (2024).
 - **Sessões:** organização de sessões dentro de cada campanha.
-- **Registros da sessão:** espaço para organizar NPCs, inimigos, tesouros (loots), dungeons, cidades e anotações.
+- **Registros da sessão:** criação guiada e edição de NPCs, inimigos, loots, dungeons, cidades e anotações.
+- **Compêndios offline:** catálogos SRD 5.1 (2014) e SRD 5.2.1 (2024) empacotados no APK, com busca de criaturas, equipamentos e itens mágicos.
 - **Persistência local:** campanhas, sessões e registros são armazenados no próprio aparelho usando Room e SQLite.
 
-O conteúdo e as ferramentas de cada categoria ainda serão ampliados. A ideia é que o mestre não precise começar com páginas em branco: o aplicativo deverá oferecer estruturas guiadas, campos relevantes e opções adequadas à edição de regras escolhida.
+As categorias já oferecem formulários próprios. O nome permanece livre; os demais campos trazem classificações e sugestões. Ao selecionar uma criatura do compêndio, o Mestrando preenche automaticamente seus dados de combate. Ao selecionar equipamento ou item mágico, preenche as informações disponíveis no catálogo. Os detalhes são salvos no banco local e continuam editáveis.
 
 ## Uma experiência realmente offline
 
@@ -43,6 +44,21 @@ Cada campanha poderá escolher sua referência de regras:
 Essa escolha será usada para orientar os conteúdos, atributos e ferramentas apresentados ao mestre. O objetivo é evitar misturar regras de edições diferentes dentro da mesma campanha.
 
 O projeto não pretende reproduzir integralmente livros oficiais. Os materiais de referência serão desenvolvidos com conteúdo próprio e fontes de regras cujo uso seja permitido, respeitando as licenças aplicáveis.
+
+## Criação guiada e compêndio offline
+
+Cada categoria possui campos específicos:
+
+- **NPCs:** tipo, relação com o grupo, atitude inicial, espécie conforme a edição, papel, aparência, personalidade, motivação, ideal, vínculo, fraqueza e segredo.
+- **Inimigos:** pesquisa no bestiário SRD, tipo, tamanho, ND, CA, PV, deslocamento, atributos, sentidos, resistências, características, ações e tática. A seleção de uma criatura preenche automaticamente os dados disponíveis.
+- **Loots:** pesquisa de equipamentos e itens mágicos, categoria, raridade, valor, peso, sintonia, propriedades, maldição, origem e estado.
+- **Dungeons:** tipo, ambiente, propósito, dimensão, perigo, entradas, áreas, perigos ambientais, armadilhas, enigmas, facções, encontros, chefe, tesouro e atmosfera.
+- **Cidades:** porte, população, governo, economia, leis, defesa, bairros, pontos de interesse, facções, liderança, conflitos, ganchos e serviços.
+- **Anotações:** tipo, prioridade, visibilidade e relação com outros elementos.
+
+Os catálogos são incorporados à instalação e consultados localmente. Não há chamadas de API nem downloads durante o uso. Os nomes e descrições de referência permanecem no idioma original do compêndio (inglês); os formulários e seus rótulos são apresentados em português. O mestre pode editar os dados e também criar conteúdo próprio.
+
+Os catálogos incluem, por edição, criaturas, itens mágicos, equipamentos, espécies, magias e condições do SRD. Eles não representam a totalidade dos livros comerciais de D&D: somente conteúdo de referência disponibilizado sob licença compatível é incorporado. A atribuição e as licenças estão em `app/src/main/assets/SRD_ATTRIBUTION.txt`.
 
 ## Tecnologias
 

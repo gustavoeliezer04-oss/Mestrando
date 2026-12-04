@@ -2,6 +2,8 @@ package com.mestrando.app.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,18 +12,24 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import org.json.JSONObject
 import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
 import com.mestrando.app.data.Campaign
 import com.mestrando.app.data.GameSession
 import com.mestrando.app.data.SessionEntry
+import com.mestrando.app.data.SrdCatalog
+import com.mestrando.app.data.SrdCatalogData
 
 private val Ink = Color(0xFF11151B)
 private val Panel = Color(0xFF1B222C)
@@ -224,6 +232,7 @@ private data class Category(val name: String, val icon: ImageVector)
 @Composable
 private fun SessionScreen(sessionId: Long, vm: MestrandoViewModel, onBack: () -> Unit) {
     val entries by vm.entries(sessionId).collectAsState(initial = emptyList())
+    val ruleset by vm.rulesetForSession(sessionId).collectAsState(initial = "2024")
     val categories = listOf(Category("NPCs", Icons.Default.Groups), Category("Inimigos", Icons.Default.Gavel),
         Category("Loots", Icons.Default.Diamond), Category("Dungeons", Icons.Default.Shield),
         Category("Cidades", Icons.Default.LocationOn), Category("Anotações", Icons.Default.Notes))
@@ -259,11 +268,11 @@ private fun SessionScreen(sessionId: Long, vm: MestrandoViewModel, onBack: () ->
             }
         }
     }
-    if (create) EditFieldsDialog("Adicionar em $selected", "Nome", "Descrição e detalhes", "", "",
-        { create = false }) { title, description -> vm.addEntry(sessionId, selected, title, description); create = false }
-    editing?.let { item -> EditFieldsDialog("Editar ${item.category}", "Nome", "Descrição e detalhes",
-        item.title, item.description, { editing = null }) { title, desc ->
-        vm.updateEntry(item.copy(title = title, description = desc)); editing = null
+    if (create) EntryEditorDialog(selected, ruleset ?: "2024", null, { create = false }) { title, description, detailsJson ->
+        vm.addEntry(sessionId, selected, title, description, detailsJson); create = false
+    }
+    editing?.let { item -> EntryEditorDialog(item.category, ruleset ?: "2024", item, { editing = null }) { title, desc, detailsJson ->
+        vm.updateEntry(item.copy(title = title, description = desc, detailsJson = detailsJson)); editing = null
     } }
     deleting?.let { item -> ConfirmDeleteDialog("Excluir item?", "${item.title} será removido desta sessão.",
         { deleting = null }) { vm.removeEntry(item); deleting = null } }
@@ -322,6 +331,8 @@ private fun EntryCard(item: SessionEntry, onEdit: () -> Unit, onDelete: () -> Un
             Column(Modifier.weight(1f)) {
                 Text(item.title, color = Parchment, fontWeight = FontWeight.SemiBold)
                 if (item.description.isNotBlank()) Text(item.description, color = Muted, style = MaterialTheme.typography.bodySmall)
+                val details = detailsSummary(item.detailsJson)
+                if (details.isNotBlank()) Text(details, color = Gold.copy(alpha = .85f), style = MaterialTheme.typography.labelSmall)
             }
             IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "Editar", tint = Muted) }
             IconButton(onClick = onDelete) { Icon(Icons.Default.DeleteOutline, "Excluir", tint = Muted) }
@@ -418,6 +429,407 @@ private fun ConfirmDeleteDialog(title: String, message: String, onDismiss: () ->
         confirmButton = { TextButton(onClick = onConfirm) { Text("Excluir", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
         containerColor = Panel, titleContentColor = Parchment, textContentColor = Muted)
+}
+
+
+private data class EntryFieldSpec(val key: String, val label: String, val options: List<String> = emptyList(), val hint: String = "")
+
+private fun entryFieldSpecs(category: String, ruleset: String): List<EntryFieldSpec> {
+    val species = if (ruleset == "2014") listOf("Anão", "Elfo", "Halfling", "Humano", "Draconato", "Gnomo", "Meio-elfo", "Meio-orc", "Tiefling")
+        else listOf("Draconato", "Anão", "Elfo", "Gnomo", "Golias", "Halfling", "Humano", "Orc", "Tiefling")
+    return when (category) {
+        "NPCs" -> listOf(
+            EntryFieldSpec("kind", "Tipo de NPC", listOf("Aliado", "Neutro", "Antagonista", "Comerciante", "Informante", "Contratante", "Autoridade", "Mentor", "Acompanhante", "Civil")),
+            EntryFieldSpec("relationship", "Relação com o grupo", listOf("Aliado", "Amigo", "Parente", "Rival", "Inimigo", "Empregador", "Patrono", "Desconhecido", "Devedor", "Credor")),
+            EntryFieldSpec("attitude", "Atitude inicial", listOf("Prestativo", "Amigável", "Indiferente", "Desconfiado", "Hostil")),
+            EntryFieldSpec("species", "Espécie", species),
+            EntryFieldSpec("role", "Ocupação ou papel", listOf("Nobre", "Guarda", "Mercador", "Sacerdote", "Artesão", "Líder", "Aventureiro", "Criminoso", "Erudito", "Camponês", "Outro")),
+            EntryFieldSpec("appearance", "Aparência", hint = "Traços físicos, roupas, marcas, postura..."),
+            EntryFieldSpec("personality", "Personalidade", hint = "Como fala e age?"),
+            EntryFieldSpec("motivation", "Motivação", hint = "O que deseja alcançar?"),
+            EntryFieldSpec("ideal", "Ideal ou princípio", hint = "O que não está disposto a abandonar?"),
+            EntryFieldSpec("bond", "Vínculo", hint = "Pessoa, lugar ou objeto importante..."),
+            EntryFieldSpec("flaw", "Defeito ou fraqueza", hint = "Medo, vício, contradição..."),
+            EntryFieldSpec("secret", "Segredo", hint = "Informação que pode mudar a relação com o grupo..."),
+            EntryFieldSpec("location", "Local onde pode ser encontrado")
+        )
+        "Inimigos" -> listOf(
+            EntryFieldSpec("creature", "Buscar criatura no catálogo SRD"),
+            EntryFieldSpec("creatureType", "Tipo de criatura", listOf("Aberração", "Besta", "Celestial", "Constructo", "Dragão", "Elemental", "Fada", "Ínfero", "Gigante", "Humanoide", "Monstruosidade", "Limo", "Planta", "Morto-vivo")),
+            EntryFieldSpec("size", "Tamanho", listOf("Miúdo", "Pequeno", "Médio", "Grande", "Enorme", "Imenso")),
+            EntryFieldSpec("challenge", "Nível de desafio (ND)", listOf("0", "1/8", "1/4", "1/2", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20+")),
+            EntryFieldSpec("armorClass", "Classe de Armadura (CA)", hint = "Número"),
+            EntryFieldSpec("hitPoints", "Pontos de Vida (PV)", hint = "Valor ou fórmula de dados"),
+            EntryFieldSpec("speed", "Deslocamento", hint = "Ex.: 9 m, voo 18 m"),
+            EntryFieldSpec("abilities", "Atributos", hint = "FOR / DES / CON / INT / SAB / CAR"),
+            EntryFieldSpec("senses", "Sentidos", hint = "Visão no escuro, percepção passiva..."),
+            EntryFieldSpec("resistances", "Resistências e imunidades"),
+            EntryFieldSpec("actions", "Ações e ataques", hint = "Ataques, bônus e dano"),
+            EntryFieldSpec("traits", "Características especiais"),
+            EntryFieldSpec("tactics", "Tática de combate", hint = "Como age durante o encontro?"),
+            EntryFieldSpec("treasure", "Tesouro ou saque")
+        )
+        "Loots" -> listOf(
+            EntryFieldSpec("catalogItem", "Buscar equipamento ou item mágico no SRD"),
+            EntryFieldSpec("lootType", "Categoria", listOf("Moedas", "Gemas", "Obra de arte", "Arma", "Armadura", "Equipamento", "Poção", "Pergaminho", "Item mágico", "Relíquia", "Material raro", "Outro")),
+            EntryFieldSpec("rarity", "Raridade", listOf("Comum", "Incomum", "Raro", "Muito raro", "Lendário", "Artefato", "Não se aplica")),
+            EntryFieldSpec("value", "Valor estimado", hint = "Em PO, PP, PC ou outra moeda"),
+            EntryFieldSpec("weight", "Peso", hint = "Em kg ou lb"),
+            EntryFieldSpec("attunement", "Sintonia", listOf("Não", "Sim", "Condicional")),
+            EntryFieldSpec("properties", "Propriedades e efeitos", hint = "Dano, bônus, cargas, usos, duração..."),
+            EntryFieldSpec("curse", "Maldição ou risco"),
+            EntryFieldSpec("origin", "Origem ou procedência"),
+            EntryFieldSpec("condition", "Estado do item", listOf("Intacto", "Danificado", "Quebrado", "Desgastado", "Misterioso")),
+            EntryFieldSpec("holder", "Quem possui ou guarda?")
+        )
+        "Dungeons" -> listOf(
+            EntryFieldSpec("dungeonType", "Tipo de local", listOf("Masmorra", "Ruínas", "Caverna", "Templo", "Cripta", "Mina", "Fortaleza", "Esgoto", "Laboratório", "Nave", "Outro")),
+            EntryFieldSpec("environment", "Ambiente", listOf("Subterrâneo", "Montanha", "Floresta", "Deserto", "Pântano", "Gelo", "Vulcânico", "Aquático", "Urbano", "Outro")),
+            EntryFieldSpec("purpose", "Propósito original", hint = "Por que foi construído?"),
+            EntryFieldSpec("scale", "Dimensão", listOf("Pequena (1–5 áreas)", "Média (6–12 áreas)", "Grande (13–25 áreas)", "Extensa (26+ áreas)")),
+            EntryFieldSpec("danger", "Periculosidade", listOf("Baixa", "Moderada", "Alta", "Extrema", "Mortal")),
+            EntryFieldSpec("entrances", "Entradas e saídas", hint = "Rotas, portas secretas, passagens..."),
+            EntryFieldSpec("rooms", "Áreas importantes", hint = "Salas, corredores e conexões"),
+            EntryFieldSpec("hazards", "Perigos ambientais", hint = "Gases, desabamentos, água, calor..."),
+            EntryFieldSpec("traps", "Armadilhas", hint = "Gatilho, efeito e forma de desarmar"),
+            EntryFieldSpec("puzzles", "Enigmas e mecanismos"),
+            EntryFieldSpec("factions", "Facções presentes"),
+            EntryFieldSpec("encounters", "Encontros e criaturas"),
+            EntryFieldSpec("boss", "Chefe ou ameaça principal"),
+            EntryFieldSpec("treasure", "Recompensas e tesouros"),
+            EntryFieldSpec("atmosphere", "Atmosfera", hint = "Sons, cheiros, iluminação, sensação...")
+        )
+        "Cidades" -> listOf(
+            EntryFieldSpec("settlement", "Porte do assentamento", listOf("Aldeia", "Vila", "Cidade pequena", "Cidade grande", "Metrópole", "Fortificação", "Acampamento")),
+            EntryFieldSpec("population", "População estimada", hint = "Número ou faixa"),
+            EntryFieldSpec("government", "Governo", listOf("Monarquia", "Conselho", "Teocracia", "Oligarquia", "República", "Chefia tribal", "Sem governo", "Outro")),
+            EntryFieldSpec("economy", "Economia", listOf("Agricultura", "Comércio", "Mineração", "Pesca", "Artesanato", "Magia", "Militar", "Mista")),
+            EntryFieldSpec("law", "Leis e ordem", hint = "Leis incomuns, punições, corrupção..."),
+            EntryFieldSpec("defense", "Defesa", hint = "Guardas, muralhas, exército, magia..."),
+            EntryFieldSpec("districts", "Bairros e distritos", hint = "Centro, mercado, porto, área nobre..."),
+            EntryFieldSpec("landmarks", "Pontos de interesse", hint = "Monumentos, templos, tavernas..."),
+            EntryFieldSpec("factions", "Facções e organizações"),
+            EntryFieldSpec("leader", "Liderança e figuras importantes"),
+            EntryFieldSpec("problems", "Conflitos e problemas atuais"),
+            EntryFieldSpec("hooks", "Ganchos de aventura"),
+            EntryFieldSpec("services", "Serviços disponíveis", hint = "Comércio, hospedagem, cura, transporte...")
+        )
+        else -> listOf(
+            EntryFieldSpec("noteType", "Tipo de anotação", listOf("Ideia", "Pista", "Gancho de aventura", "Regra", "NPC", "Encontro", "Recompensa", "Pendência", "Resumo", "Outro")),
+            EntryFieldSpec("priority", "Prioridade", listOf("Baixa", "Normal", "Alta", "Urgente")),
+            EntryFieldSpec("visibility", "Visibilidade", listOf("Somente mestre", "Pode ser revelado aos jogadores")),
+            EntryFieldSpec("related", "Relacionado a", hint = "NPC, local, personagem, missão...")
+        )
+    }
+}
+
+private val monsterAbilityCodes = listOf("str", "dex", "con", "int", "wis", "cha")
+private val monsterAbilityLabels = listOf("FOR", "DES", "CON", "INT", "SAB", "CAR")
+private val characterPointBuyCosts = mapOf(8 to 0, 9 to 1, 10 to 2, 11 to 3, 12 to 4, 13 to 5, 14 to 7, 15 to 9)
+
+private fun parseMonsterAbilities(summary: String): Map<String, Int> {
+    val aliases = listOf(
+        "STR|FOR", "DEX|DES", "CON", "INT", "WIS|SAB", "CHA|CAR"
+    )
+    return monsterAbilityCodes.mapIndexedNotNull { index, code ->
+        Regex("\\b(?:${aliases[index]})\\s+(\\d+)", RegexOption.IGNORE_CASE)
+            .find(summary)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { code to it }
+    }.toMap()
+}
+
+private fun monsterPointBuySpent(values: Map<String, String>): Int =
+    monsterAbilityCodes.sumOf { code ->
+        characterPointBuyCosts[values["ability_$code"]?.toIntOrNull() ?: 8] ?: 99
+    }
+
+@Composable
+private fun EntryEditorDialog(
+    category: String, ruleset: String, existing: SessionEntry?, onDismiss: () -> Unit,
+    onSave: (String, String, String) -> Unit
+) {
+    val context = LocalContext.current
+    val catalog by produceState(initialValue = SrdCatalogData(emptyList(), emptyList(), emptyList()), key1 = ruleset) {
+        value = withContext(Dispatchers.IO) { SrdCatalog.load(context, ruleset) }
+    }
+    val specs = remember(category, ruleset) { entryFieldSpecs(category, ruleset) }
+    var title by remember(existing?.id) { mutableStateOf(existing?.title.orEmpty()) }
+    var description by remember(existing?.id) { mutableStateOf(existing?.description.orEmpty()) }
+    var attributeMethod by remember(existing?.id, category) {
+        mutableStateOf(
+            if (category != "Inimigos") "NONE"
+            else runCatching {
+                JSONObject(existing?.detailsJson ?: "{}").optString("attributeMethod", "ND_GUIDE")
+            }.getOrDefault("ND_GUIDE")
+        )
+    }
+    val values = remember(existing?.id, category, ruleset) {
+        val map = androidx.compose.runtime.mutableStateMapOf<String, String>()
+        val json = runCatching { JSONObject(existing?.detailsJson ?: "{}") }.getOrDefault(JSONObject())
+        specs.forEach { map[it.key] = json.optString(it.key, "") }
+        if (category == "Inimigos") {
+            val importedScores = parseMonsterAbilities(json.optString("abilities", ""))
+            monsterAbilityCodes.forEach { code ->
+                val initial = if (existing == null && attributeMethod == "POINT_BUY") "8" else "10"
+                map["ability_$code"] = json.optString(
+                    "ability_$code",
+                    (importedScores[code] ?: initial.toInt()).toString()
+                )
+            }
+        }
+        map
+    }
+
+    fun setManualAbilityMethod(method: String) {
+        attributeMethod = method
+        values["creature"] = ""
+        monsterAbilityCodes.forEach { code ->
+            values["ability_$code"] = if (method == "POINT_BUY") "8" else "10"
+        }
+        values["abilities"] = ""
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (existing == null) "Criar $category" else "Editar $category") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("D&D 5e · $ruleset", color = Gold, style = MaterialTheme.typography.labelMedium)
+                OutlinedTextField(
+                    title, { title = it }, label = { Text("Nome (livre)") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth()
+                )
+
+                if (category == "Inimigos" && existing == null) {
+                    Text("ORIGEM DOS ATRIBUTOS", color = Gold, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = attributeMethod == "POINT_BUY",
+                            onClick = { setManualAbilityMethod("POINT_BUY") },
+                            label = { Text("27 pontos") }
+                        )
+                        FilterChip(
+                            selected = attributeMethod == "ND_GUIDE",
+                            onClick = { setManualAbilityMethod("ND_GUIDE") },
+                            label = { Text("Referência por ND") }
+                        )
+                    }
+                    Text(
+                        when (attributeMethod) {
+                            "CATALOG" -> "Ao selecionar uma criatura do SRD, os seis atributos originais dela serão importados automaticamente."
+                            "POINT_BUY" -> "A ficha começa com todos os atributos em 8. Após salvar o inimigo, distribua até 27 pontos, respeitando os custos e o limite 15. Essa é a regra oficial de compra de pontos de personagens, oferecida aqui como método opcional de criação de monstros."
+                            else -> "A ficha começa com atributos 10. Após salvar, você poderá ajustá-los livremente. Use o ND e as diretrizes de criação de monstros do D&D $ruleset como referência; essas diretrizes não estabelecem um orçamento de pontos para os seis atributos."
+                        },
+                        color = Muted, style = MaterialTheme.typography.bodySmall
+                    )
+                }
+
+                specs.forEach { spec ->
+                    if (category == "Inimigos" && spec.key == "abilities") {
+                        // Os atributos só são editáveis depois que o inimigo for salvo.
+                    } else if (spec.key == "creature" || spec.key == "catalogItem") {
+                        val source = if (spec.key == "creature") catalog.creatures.map { it.name } else catalog.items.map { it.name }
+                        var expanded by remember(spec.key) { mutableStateOf(false) }
+                        val query = values[spec.key].orEmpty()
+                        val matches = source.filter { it.contains(query, ignoreCase = true) }.take(12)
+                        Box(Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = query,
+                                onValueChange = { values[spec.key] = it; expanded = true },
+                                label = { Text(spec.label) },
+                                placeholder = { Text("Digite para pesquisar ou use um nome próprio") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                            DropdownMenu(expanded && matches.isNotEmpty(), { expanded = false }) {
+                                matches.forEach { option ->
+                                    DropdownMenuItem(text = { Text(option) }, onClick = {
+                                        values[spec.key] = option
+                                        expanded = false
+                                        if (spec.key == "creature") {
+                                            catalog.creatures.firstOrNull { it.name == option }?.let { creature ->
+                                                values["creatureType"] = translateCreatureType(creature.type)
+                                                values["size"] = translateCreatureSize(creature.size)
+                                                values["challenge"] = creature.challenge
+                                                values["armorClass"] = creature.armorClass
+                                                values["hitPoints"] = creature.hitPoints
+                                                values["speed"] = creature.speed
+                                                values["abilities"] = creature.abilities
+                                                val scores = parseMonsterAbilities(creature.abilities)
+                                                monsterAbilityCodes.forEach { code ->
+                                                    values["ability_$code"] = (scores[code] ?: 10).toString()
+                                                }
+                                                attributeMethod = "CATALOG"
+                                                values["senses"] = creature.senses
+                                                values["resistances"] = creature.resistances
+                                                values["traits"] = creature.traits
+                                                values["actions"] = creature.actions
+                                            }
+                                        } else {
+                                            catalog.items.firstOrNull { it.name == option }?.let { item ->
+                                                values["rarity"] = translateRarity(item.rarity)
+                                                values["properties"] = item.description
+                                                values["attunement"] = item.attunement
+                                                values["value"] = item.cost
+                                                values["weight"] = item.weight
+                                                values["lootType"] = translateItemCategory(item.category, item.rarity)
+                                            }
+                                        }
+                                    })
+                                }
+                            }
+                        }
+                    } else if (spec.options.isEmpty()) {
+                        OutlinedTextField(
+                            values[spec.key].orEmpty(), { values[spec.key] = it },
+                            label = { Text(spec.label) },
+                            placeholder = { if (spec.hint.isNotBlank()) Text(spec.hint) },
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = if (spec.hint.length > 28) 2 else 1
+                        )
+                    } else {
+                        var expanded by remember(spec.key) { mutableStateOf(false) }
+                        Box(Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = values[spec.key].orEmpty(),
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text(spec.label) },
+                                placeholder = { Text("Selecionar") },
+                                trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Box(Modifier.matchParentSize().clickable { expanded = true })
+                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Não definido") },
+                                    onClick = { values[spec.key] = ""; expanded = false }
+                                )
+                                spec.options.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = { Text(option) },
+                                        onClick = { values[spec.key] = option; expanded = false }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (category == "Inimigos" && existing != null) {
+                    Divider(color = Muted.copy(alpha = 0.35f))
+                    Text("ATRIBUTOS DO INIMIGO", color = Gold, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        when (attributeMethod) {
+                            "POINT_BUY" -> "Compra de pontos: orçamento de 27; valores entre 8 e 15. A tabela de custos é a mesma nas regras 2014 e 2024."
+                            "CATALOG" -> "Atributos importados do SRD $ruleset. As alterações abaixo afetam somente esta ficha, não o catálogo."
+                            else -> "Referência por ND: edição livre. O ND deve ser avaliado pelas diretrizes de criação de monstros da versão $ruleset; não há orçamento oficial de pontos para atributos de monstros."
+                        },
+                        color = Muted, style = MaterialTheme.typography.bodySmall
+                    )
+                    if (attributeMethod == "POINT_BUY") {
+                        val spent = monsterPointBuySpent(values)
+                        val remaining = 27 - spent
+                        Text(
+                            if (remaining >= 0) "Pontos restantes: $remaining / 27" else "Orçamento excedido em ${-remaining} ponto(s). Reduza algum atributo.",
+                            color = if (remaining >= 0) Gold else MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    monsterAbilityCodes.forEachIndexed { index, code ->
+                        val score = values["ability_$code"]?.toIntOrNull() ?: 10
+                        val pointBuy = attributeMethod == "POINT_BUY"
+                        val currentCost = characterPointBuyCosts[score]
+                        val nextCost = characterPointBuyCosts[score + 1]
+                        val canDecrease = if (pointBuy) score > 8 && currentCost != null else score > 1
+                        val canIncrease = if (pointBuy) {
+                            score < 15 && currentCost != null && nextCost != null &&
+                                monsterPointBuySpent(values) + (nextCost - currentCost) <= 27
+                        } else {
+                            score < 30
+                        }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(monsterAbilityLabels[index], color = Parchment, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            TextButton(
+                                onClick = { values["ability_$code"] = (score - 1).toString() },
+                                enabled = canDecrease
+                            ) { Text("−") }
+                            Text(score.toString(), color = Parchment, fontWeight = FontWeight.Bold)
+                            TextButton(
+                                onClick = { values["ability_$code"] = (score + 1).toString() },
+                                enabled = canIncrease
+                            ) { Text("+") }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    description, { description = it },
+                    label = { Text("Descrição livre / observações") },
+                    modifier = Modifier.fillMaxWidth(), minLines = 3
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val json = JSONObject()
+                specs.forEach { json.put(it.key, values[it.key].orEmpty()) }
+                if (category == "Inimigos") {
+                    json.put("attributeMethod", attributeMethod)
+                    val summary = monsterAbilityCodes.mapIndexed { index, code ->
+                        "${monsterAbilityLabels[index]} ${values["ability_$code"]?.toIntOrNull() ?: 10}"
+                    }.joinToString(" · ")
+                    json.put("abilities", summary)
+                    monsterAbilityCodes.forEach { code ->
+                        json.put("ability_$code", values["ability_$code"]?.toIntOrNull() ?: 10)
+                    }
+                }
+                onSave(title.trim(), description.trim(), json.toString())
+            }, enabled = title.isNotBlank()) { Text("Salvar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        containerColor = Panel, titleContentColor = Parchment, textContentColor = Parchment
+    )
+}
+
+private fun translateCreatureType(value: String): String = when (value.lowercase()) {
+    "aberration" -> "Aberração"; "beast" -> "Besta"; "celestial" -> "Celestial"
+    "construct" -> "Constructo"; "dragon" -> "Dragão"; "elemental" -> "Elemental"
+    "fey" -> "Fada"; "fiend" -> "Ínfero"; "giant" -> "Gigante"
+    "humanoid" -> "Humanoide"; "monstrosity" -> "Monstruosidade"; "ooze" -> "Limo"
+    "plant" -> "Planta"; "undead" -> "Morto-vivo"; else -> value
+}
+private fun translateCreatureSize(value: String): String = when (value.lowercase()) {
+    "tiny" -> "Miúdo"; "small" -> "Pequeno"; "medium" -> "Médio"
+    "large" -> "Grande"; "huge" -> "Enorme"; "gargantuan" -> "Imenso"; else -> value
+}
+private fun translateItemCategory(category: String, rarity: String): String {
+    if (rarity.isNotBlank() && rarity != "Comum") return "Item mágico"
+    return when (category.lowercase()) {
+        "weapon" -> "Arma"; "armor" -> "Armadura"; "potion" -> "Poção"
+        "adventuring gear" -> "Equipamento"; "tools" -> "Equipamento"
+        "mounts and vehicles" -> "Equipamento"; "ammunition" -> "Equipamento"
+        else -> "Equipamento"
+    }
+}
+private fun translateRarity(value: String): String = when (value.lowercase()) {
+    "common" -> "Comum"; "uncommon" -> "Incomum"; "rare" -> "Raro"
+    "very rare" -> "Muito raro"; "legendary" -> "Lendário"; "artifact" -> "Artefato"; else -> value
+}
+
+private fun detailsSummary(jsonText: String): String {
+    val json = runCatching { JSONObject(jsonText) }.getOrDefault(JSONObject())
+    return json.keys().asSequence().mapNotNull { key -> json.optString(key).takeIf { it.isNotBlank() } }
+        .take(3).toList().joinToString("  ·  ")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
