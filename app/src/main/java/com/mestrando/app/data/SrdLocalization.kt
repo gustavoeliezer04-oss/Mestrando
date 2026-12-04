@@ -215,12 +215,30 @@ object SrdLocalization {
         "warhammer" to "Martelo de Guerra"
     )
 
+    private val featureNames = mapOf(
+        "amphibious" to "Anfíbio", "multiattack" to "Multiataque", "bite" to "Mordida",
+        "claw" to "Garra", "slam" to "Pancada", "tentacle" to "Tentáculo", "tail" to "Cauda",
+        "detect" to "Detectar", "telepathy" to "Telepatia", "regeneration" to "Regeneração",
+        "legendary resistance" to "Resistência Lendária", "magic resistance" to "Resistência à Magia",
+        "magic weapons" to "Armas Mágicas", "shapechanger" to "Metamorfo", "charge" to "Investida",
+        "pounce" to "Bote", "breath weapon" to "Arma de Sopro", "frightful presence" to "Presença Aterradora",
+        "keen smell" to "Faro Aguçado", "keen hearing and smell" to "Audição e Olfato Aguçados",
+        "pack tactics" to "Táticas de Matilha", "darkvision" to "Visão no Escuro",
+        "innate spellcasting" to "Conjuração Inata", "spellcasting" to "Conjuração",
+        "web" to "Teia", "poison breath" to "Sopro Venenoso", "fire breath" to "Sopro de Fogo",
+        "cold breath" to "Sopro Gélido", "lightning breath" to "Sopro Elétrico",
+        "swallow" to "Engolir", "engulf" to "Envolver", "frenzy" to "Frenesi",
+        "invisibility" to "Invisibilidade", "turn resistance" to "Resistência à Expulsão",
+        "undead fortitude" to "Fortitude de Morto-vivo", "sunlight sensitivity" to "Sensibilidade à Luz Solar"
+    )
+    fun featureName(value: String): String = featureNames[value.lowercase()] ?: value
+
     fun creatureName(index: String): String? {
         creatures[index]?.let { return it }
         val parts = index.split('-')
         if (parts.size >= 3 && parts.last() == "dragon") {
             val stage = parts.firstOrNull()?.takeIf { it in setOf("adult", "ancient", "young") }
-            val color = parts.getOrNull(if (stage == null) 0 else 1)
+            val color = parts.getOrNull(if (stage == null) 0 else 1) ?: return null
             val translatedColor = colors[color] ?: return null
             val translatedStage = when (stage) { "adult" -> "Adulto"; "ancient" -> "Ancião"; "young" -> "Jovem"; else -> "" }
             return listOf("Dragão", translatedColor, translatedStage).filter { it.isNotBlank() }.joinToString(" ")
