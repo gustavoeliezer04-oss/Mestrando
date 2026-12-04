@@ -527,11 +527,15 @@ private val monsterAbilityCodes = listOf("str", "dex", "con", "int", "wis", "cha
 private val monsterAbilityLabels = listOf("FOR", "DES", "CON", "INT", "SAB", "CAR")
 private val characterPointBuyCosts = mapOf(8 to 0, 9 to 1, 10 to 2, 11 to 3, 12 to 4, 13 to 5, 14 to 7, 15 to 9)
 
-private fun parseMonsterAbilities(summary: String): Map<String, Int> =
-    monsterAbilityCodes.mapIndexedNotNull { index, code ->
-        Regex("\\b${monsterAbilityLabels[index]}\\s+(\\d+)", RegexOption.IGNORE_CASE)
+private fun parseMonsterAbilities(summary: String): Map<String, Int> {
+    val aliases = listOf(
+        "STR|FOR", "DEX|DES", "CON", "INT", "WIS|SAB", "CHA|CAR"
+    )
+    return monsterAbilityCodes.mapIndexedNotNull { index, code ->
+        Regex("\\b(?:${aliases[index]})\\s+(\\d+)", RegexOption.IGNORE_CASE)
             .find(summary)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { code to it }
     }.toMap()
+}
 
 private fun monsterPointBuySpent(values: Map<String, String>): Int =
     monsterAbilityCodes.sumOf { code ->
