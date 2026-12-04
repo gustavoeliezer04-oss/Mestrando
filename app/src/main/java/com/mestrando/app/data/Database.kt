@@ -6,6 +6,8 @@ import androidx.room.Database
 import androidx.room.Delete
 import androidx.room.Entity
 import androidx.room.Insert
+import androidx.room.ForeignKey
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
@@ -20,7 +22,16 @@ data class Campaign(
     val createdAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "sessions")
+@Entity(
+    tableName = "sessions",
+    foreignKeys = [ForeignKey(
+        entity = Campaign::class,
+        parentColumns = ["id"],
+        childColumns = ["campaignId"],
+        onDelete = ForeignKey.CASCADE
+    )],
+    indices = [Index("campaignId")]
+)
 data class GameSession(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val campaignId: Long,
@@ -29,7 +40,16 @@ data class GameSession(
     val createdAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "entries")
+@Entity(
+    tableName = "entries",
+    foreignKeys = [ForeignKey(
+        entity = GameSession::class,
+        parentColumns = ["id"],
+        childColumns = ["sessionId"],
+        onDelete = ForeignKey.CASCADE
+    )],
+    indices = [Index("sessionId")]
+)
 data class SessionEntry(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val sessionId: Long,
