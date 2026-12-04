@@ -603,15 +603,42 @@ private fun EntryEditorDialog(
                             modifier = Modifier.fillMaxWidth(), minLines = if (spec.hint.length > 28) 2 else 1)
                     } else {
                         var expanded by remember(spec.key) { mutableStateOf(false) }
-                        Box(Modifier.fillMaxWidth()) {
-                            OutlinedTextField(values[spec.key].orEmpty(), {}, readOnly = true,
-                                label = { Text(spec.label) }, placeholder = { Text("Selecionar") },
-                                trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) },
-                                modifier = Modifier.fillMaxWidth().clickable { expanded = true })
-                            DropdownMenu(expanded, { expanded = false }) {
-                                DropdownMenuItem(text = { Text("Não definido") }, onClick = { values[spec.key] = ""; expanded = false })
+                        ExposedDropdownMenuBox(
+                            expanded = expanded,
+                            onExpandedChange = { expanded = !expanded },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            OutlinedTextField(
+                                value = values[spec.key].orEmpty(),
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text(spec.label) },
+                                placeholder = { Text("Selecionar") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .menuAnchor(),
+                                colors = OutlinedTextFieldDefaults.colors()
+                            )
+                            ExposedDropdownMenu(
+                                expanded = expanded,
+                                onDismissRequest = { expanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Não definido") },
+                                    onClick = {
+                                        values[spec.key] = ""
+                                        expanded = false
+                                    }
+                                )
                                 spec.options.forEach { option ->
-                                    DropdownMenuItem(text = { Text(option) }, onClick = { values[spec.key] = option; expanded = false })
+                                    DropdownMenuItem(
+                                        text = { Text(option) },
+                                        onClick = {
+                                            values[spec.key] = option
+                                            expanded = false
+                                        }
+                                    )
                                 }
                             }
                         }
