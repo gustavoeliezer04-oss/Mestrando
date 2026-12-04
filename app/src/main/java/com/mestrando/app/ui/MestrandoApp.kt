@@ -800,11 +800,13 @@ private fun EntryEditorDialog(
                             }
                         }
                     } else if (spec.key == "catalogItem") {
-                        val source = catalog.items.map { it.displayName }
                         var expanded by remember(spec.key) { mutableStateOf(false) }
                         val query = values[spec.key].orEmpty()
                         val matches = catalog.items.filter { it.name.contains(query, ignoreCase = true) || it.displayName.contains(query, ignoreCase = true) }.take(12).map { it.displayName }
                         Box(Modifier.fillMaxWidth()) {
+                            if (language == "pt-BR") {
+                                Text("Nomes de itens traduzidos quando disponíveis; descrições detalhadas permanecem no inglês original.", color = Muted, style = MaterialTheme.typography.labelSmall)
+                            }
                             OutlinedTextField(
                                 value = query,
                                 onValueChange = { values[spec.key] = it; expanded = true },
