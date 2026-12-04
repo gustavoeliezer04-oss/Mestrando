@@ -578,6 +578,10 @@ private fun EntryEditorDialog(
                                                 values["hitPoints"] = creature.hitPoints
                                                 values["speed"] = creature.speed
                                                 values["abilities"] = creature.abilities
+                                                attributeMethod = "CATALOG"
+                                                monsterAbilityKeys.forEach { key ->
+                                                    values["ability_$key"] = abilityFromSummary(creature.abilities, key).toString()
+                                                }
                                                 values["senses"] = creature.senses
                                                 values["resistances"] = creature.resistances
                                                 values["traits"] = creature.traits
@@ -636,6 +640,35 @@ private fun EntryEditorDialog(
                         }
                     }
                 }
+                if (category == "Inimigos" && existing != null) {
+                    Divider(color = Muted.copy(alpha = .35f))
+                    Text("ATRIBUTOS DO INIMIGO", color = Gold, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        when (attributeMethod) {
+                            "POINT_BUY" -> "Compra de pontos: valores de 8 a 15, com orçamento total de 27 pontos."
+                            "CATALOG" -> "Valores importados do catálogo SRD. A edição manual não altera a ficha original do compêndio."
+                            else -> "Referência por ND: os valores são editáveis livremente. O ND orienta o equilíbrio geral, mas não existe orçamento oficial de pontos para atributos de monstros."
+                        },
+                        color = Muted, style = MaterialTheme.typography.bodySmall
+                    )
+                    if (attributeMethod == "POINT_BUY") {
+                        val spent = pointBuySpent(values)
+                        Text("Pontos restantes: ${(27 - spent).coerceAtLeast(0)} / 27", color = Gold, fontWeight = FontWeight.SemiBold)
+                    }
+                    monsterAbilityKeys.forEachIndexed { index, key ->
+                        val score = values["ability_$key"]?.toIntOrNull() ?: 10
+                        val isPointBuy = attributeMethod == "POINT_BUY"
+                        val canDecrease = if (isPointBuy) score > 8 else score > 1
+                        val increaseCost = (pointBuyCosts[score + 1] ?: 99) - (pointBuyCosts[score] ?: 0)
+                        val canIncrease = if (isPointBuy) score < 15 && pointBuySpent(values) + increaseCost <= 27 else score < 30
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(monsterAbilityLabels[index], color = Parchment, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { values["ability_$key"] = (score - 1).toString() }, enabled = canDecrease) { Text("−") }
+                            Text(score.toString(), color = Parchment, fontWeight = FontWeight.Bold)
+                            TextButton(onClick = { values["ability_$key"] = (score + 1).toString() }, enabled = canIncrease) { Text("+") }
+                        }
+                    }
+                }
                 OutlinedTextField(description, { description = it }, label = { Text("Descrição livre / observações") },
                     modifier = Modifier.fillMaxWidth(), minLines = 3)
             }
@@ -643,6 +676,13 @@ private fun EntryEditorDialog(
         confirmButton = { TextButton(onClick = {
             val json = JSONObject()
             specs.forEach { json.put(it.key, values[it.key].orEmpty()) }
+            if (category == "Inimigos") {
+                json.put("attributeMethod", attributeMethod)
+                json.put("abilities", monsterAbilityKeys.mapIndexed { index, key ->
+                    "${monsterAbilityLabels[index]} ${values["ability_$key"]?.toIntOrNull() ?: 10}"
+                }.joinToString(" · "))
+                monsterAbilityKeys.forEach { key -> json.put("ability_$key", values["ability_$key"]?.toIntOrNull() ?: 10) }
+            }
             onSave(title.trim(), description.trim(), json.toString())
         }, enabled = title.isNotBlank()) { Text("Salvar") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
