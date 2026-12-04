@@ -523,6 +523,7 @@ private fun entryFieldSpecs(category: String, ruleset: String): List<EntryFieldS
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EntryEditorDialog(
     category: String, ruleset: String, existing: SessionEntry?, onDismiss: () -> Unit,
