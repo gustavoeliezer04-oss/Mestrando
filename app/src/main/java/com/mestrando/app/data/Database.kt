@@ -81,7 +81,7 @@ data class SessionEntry(
 data class CampaignMap(
     @PrimaryKey val campaignId: Long,
     val imageUri: String? = null,
-    val markersJson: String = "[]"
+    @ColumnInfo(defaultValue = "'[]'") val markersJson: String = "[]"
 )
 
 @Dao
