@@ -802,7 +802,7 @@ private fun EntryEditorDialog(
                     } else if (spec.key == "catalogItem") {
                         var expanded by remember(spec.key) { mutableStateOf(false) }
                         val query = values[spec.key].orEmpty()
-                        val matches = catalog.items.filter { it.name.contains(query, ignoreCase = true) || it.displayName.contains(query, ignoreCase = true) }.take(12).map { it.displayName }
+                        val matches = catalog.items.filter { it.name.contains(query, ignoreCase = true) || it.localizedName.orEmpty().contains(query, ignoreCase = true) || it.displayName.contains(query, ignoreCase = true) }.take(12).map { it.displayName }
                         Box(Modifier.fillMaxWidth()) {
                             if (language == "pt-BR") {
                                 Text("Nomes de itens traduzidos quando disponíveis; descrições detalhadas permanecem no inglês original.", color = Muted, style = MaterialTheme.typography.labelSmall)
@@ -826,7 +826,7 @@ private fun EntryEditorDialog(
                                             values["attunement"] = item.attunement
                                             values["value"] = item.cost
                                             values["weight"] = item.weight
-                                            values["lootType"] = item.category
+                                            values["lootType"] = translateItemCategory(item.category, item.rarity)
                                         }
                                     })
                                 }
