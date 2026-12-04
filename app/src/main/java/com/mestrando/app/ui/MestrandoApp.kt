@@ -683,7 +683,7 @@ private fun EntryEditorDialog(
                                 color = Muted,
                                 style = MaterialTheme.typography.labelSmall
                             )
-                            if (expanded || normalizedQuery.isNotBlank()) {
+                            if (expanded) {
                                 if (matches.isEmpty()) {
                                     Text(
                                         "Nenhuma criatura encontrada. Tente outro nome, tipo ou ND.",
