@@ -18,11 +18,13 @@ class MestrandoViewModel(private val dao: MestrandoDao) : ViewModel() {
     fun addCampaign(name: String, description: String) = viewModelScope.launch {
         if (name.isNotBlank()) dao.insertCampaign(Campaign(name = name.trim(), description = description.trim()))
     }
+    fun updateCampaign(item: Campaign) = viewModelScope.launch { dao.updateCampaign(item) }
     fun removeCampaign(item: Campaign) = viewModelScope.launch { dao.deleteCampaign(item) }
 
     fun addSession(campaignId: Long, title: String, summary: String) = viewModelScope.launch {
         if (title.isNotBlank()) dao.insertSession(GameSession(campaignId = campaignId, title = title.trim(), summary = summary.trim()))
     }
+    fun updateSession(item: GameSession) = viewModelScope.launch { dao.updateSession(item) }
     fun removeSession(item: GameSession) = viewModelScope.launch { dao.deleteSession(item) }
 
     fun addEntry(sessionId: Long, category: String, title: String, description: String) = viewModelScope.launch {
@@ -30,6 +32,7 @@ class MestrandoViewModel(private val dao: MestrandoDao) : ViewModel() {
             SessionEntry(sessionId = sessionId, category = category, title = title.trim(), description = description.trim())
         )
     }
+    fun updateEntry(item: SessionEntry) = viewModelScope.launch { dao.updateEntry(item) }
     fun removeEntry(item: SessionEntry) = viewModelScope.launch { dao.deleteEntry(item) }
 }
 
