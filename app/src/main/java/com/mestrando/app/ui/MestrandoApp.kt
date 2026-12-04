@@ -587,10 +587,11 @@ private fun EntryEditorDialog(
                         }, label = { Text("Referência por ND") })
                     }
                     Text(
-                        if (attributeMethod == "POINT_BUY")
-                            "A ficha será criada com os seis atributos em 8. Depois de salvar, distribua os 27 pontos na edição."
-                        else
-                            "A ficha será criada com atributos 10 como ponto de partida. Depois de salvar, ajuste-os livremente usando o ND como referência de equilíbrio.",
+                        when (attributeMethod) {
+                            "POINT_BUY" -> "A ficha será criada com os seis atributos em 8. Depois de salvar, distribua os 27 pontos na edição."
+                            "CATALOG" -> "A ficha usará os atributos originais da criatura selecionada no catálogo SRD."
+                            else -> "A ficha será criada com atributos 10 como ponto de partida. Depois de salvar, ajuste-os livremente usando o ND como referência de equilíbrio."
+                        },
                         color = Muted, style = MaterialTheme.typography.bodySmall
                     )
                 }
