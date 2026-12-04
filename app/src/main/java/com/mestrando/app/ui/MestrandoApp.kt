@@ -436,8 +436,7 @@ private data class EntryFieldSpec(val key: String, val label: String, val option
 
 private fun entryFieldSpecs(category: String, ruleset: String): List<EntryFieldSpec> {
     val species = if (ruleset == "2014") listOf("Anão", "Elfo", "Halfling", "Humano", "Draconato", "Gnomo", "Meio-elfo", "Meio-orc", "Tiefling")
-        else listOf("Aasimar", "Draconato", "Anão", "Elfo", "Gnomo", "Golias", "Halfling", "Humano", "Orc", "Tiefling")
-    val creatures = listOf("Goblin", "Kobold", "Orc", "Ogro", "Esqueleto", "Zumbi", "Lobo", "Aranha gigante", "Urso-coruja", "Mímico", "Cubo gelatinoso", "Troll", "Hidra", "Wyvern", "Dragão vermelho")
+        else listOf("Draconato", "Anão", "Elfo", "Gnomo", "Golias", "Halfling", "Humano", "Orc", "Tiefling")
     return when (category) {
         "NPCs" -> listOf(
             EntryFieldSpec("kind", "Tipo de NPC", listOf("Aliado", "Neutro", "Antagonista", "Comerciante", "Informante", "Contratante", "Autoridade", "Mentor", "Acompanhante", "Civil")),
@@ -589,7 +588,9 @@ private fun EntryEditorDialog(
                                                 values["rarity"] = translateRarity(item.rarity)
                                                 values["properties"] = item.description
                                                 values["attunement"] = item.attunement
-                                                values["lootType"] = if (item.rarity.isBlank() || item.rarity == "Comum") "Equipamento" else "Item mágico"
+                                                values["value"] = item.cost
+                                                values["weight"] = item.weight
+                                                values["lootType"] = translateItemCategory(item.category, item.rarity)
                                             }
                                         }
                                     })
@@ -641,6 +642,15 @@ private fun translateCreatureType(value: String): String = when (value.lowercase
 private fun translateCreatureSize(value: String): String = when (value.lowercase()) {
     "tiny" -> "Miúdo"; "small" -> "Pequeno"; "medium" -> "Médio"
     "large" -> "Grande"; "huge" -> "Enorme"; "gargantuan" -> "Imenso"; else -> value
+}
+private fun translateItemCategory(category: String, rarity: String): String {
+    if (rarity.isNotBlank() && rarity != "Comum") return "Item mágico"
+    return when (category.lowercase()) {
+        "weapon" -> "Arma"; "armor" -> "Armadura"; "potion" -> "Poção"
+        "adventuring gear" -> "Equipamento"; "tools" -> "Equipamento"
+        "mounts and vehicles" -> "Equipamento"; "ammunition" -> "Equipamento"
+        else -> "Equipamento"
+    }
 }
 private fun translateRarity(value: String): String = when (value.lowercase()) {
     "common" -> "Comum"; "uncommon" -> "Incomum"; "rare" -> "Raro"
