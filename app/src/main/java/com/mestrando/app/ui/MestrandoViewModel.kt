@@ -15,8 +15,8 @@ class MestrandoViewModel(private val dao: MestrandoDao) : ViewModel() {
     fun sessions(campaignId: Long): Flow<List<GameSession>> = dao.observeSessions(campaignId)
     fun entries(sessionId: Long): Flow<List<SessionEntry>> = dao.observeEntries(sessionId)
 
-    fun addCampaign(name: String, description: String) = viewModelScope.launch {
-        if (name.isNotBlank()) dao.insertCampaign(Campaign(name = name.trim(), description = description.trim()))
+    fun addCampaign(name: String, description: String, ruleset: String) = viewModelScope.launch {
+        if (name.isNotBlank()) dao.insertCampaign(Campaign(name = name.trim(), description = description.trim(), ruleset = ruleset))
     }
     fun updateCampaign(item: Campaign) = viewModelScope.launch { dao.updateCampaign(item) }
     fun removeCampaign(item: Campaign) = viewModelScope.launch { dao.deleteCampaign(item) }
