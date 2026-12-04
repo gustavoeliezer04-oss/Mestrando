@@ -12,6 +12,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,6 +28,8 @@ import androidx.navigation.navArgument
 import com.mestrando.app.data.Campaign
 import com.mestrando.app.data.GameSession
 import com.mestrando.app.data.SessionEntry
+import com.mestrando.app.data.SrdCatalog
+import com.mestrando.app.data.SrdCatalogData
 
 private val Ink = Color(0xFF11151B)
 private val Panel = Color(0xFF1B222C)
@@ -450,7 +455,7 @@ private fun entryFieldSpecs(category: String, ruleset: String): List<EntryFieldS
             EntryFieldSpec("location", "Local onde pode ser encontrado")
         )
         "Inimigos" -> listOf(
-            EntryFieldSpec("creature", "Criatura-base (catálogo)", creatures),
+            EntryFieldSpec("creature", "Buscar criatura no catálogo SRD"),
             EntryFieldSpec("creatureType", "Tipo de criatura", listOf("Aberração", "Besta", "Celestial", "Constructo", "Dragão", "Elemental", "Fada", "Ínfero", "Gigante", "Humanoide", "Monstruosidade", "Limo", "Planta", "Morto-vivo")),
             EntryFieldSpec("size", "Tamanho", listOf("Miúdo", "Pequeno", "Médio", "Grande", "Enorme", "Imenso")),
             EntryFieldSpec("challenge", "Nível de desafio (ND)", listOf("0", "1/8", "1/4", "1/2", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20+")),
@@ -466,6 +471,7 @@ private fun entryFieldSpecs(category: String, ruleset: String): List<EntryFieldS
             EntryFieldSpec("treasure", "Tesouro ou saque")
         )
         "Loots" -> listOf(
+            EntryFieldSpec("catalogItem", "Buscar equipamento ou item mágico no SRD"),
             EntryFieldSpec("lootType", "Categoria", listOf("Moedas", "Gemas", "Obra de arte", "Arma", "Armadura", "Equipamento", "Poção", "Pergaminho", "Item mágico", "Relíquia", "Material raro", "Outro")),
             EntryFieldSpec("rarity", "Raridade", listOf("Comum", "Incomum", "Raro", "Muito raro", "Lendário", "Artefato", "Não se aplica")),
             EntryFieldSpec("value", "Valor estimado", hint = "Em PO, PP, PC ou outra moeda"),
@@ -523,6 +529,10 @@ private fun EntryEditorDialog(
     category: String, ruleset: String, existing: SessionEntry?, onDismiss: () -> Unit,
     onSave: (String, String, String) -> Unit
 ) {
+    val context = LocalContext.current
+    val catalog by produceState(initialValue = SrdCatalogData(emptyList(), emptyList(), emptyList()), key1 = ruleset) {
+        value = withContext(Dispatchers.IO) { SrdCatalog.load(context, ruleset) }
+    }
     val specs = remember(category, ruleset) { entryFieldSpecs(category, ruleset) }
     var title by remember(existing?.id) { mutableStateOf(existing?.title.orEmpty()) }
     var description by remember(existing?.id) { mutableStateOf(existing?.description.orEmpty()) }
