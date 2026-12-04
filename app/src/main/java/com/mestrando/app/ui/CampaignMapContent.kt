@@ -33,6 +33,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
@@ -75,6 +76,7 @@ private fun encodeMarkers(markers: List<CampaignMapMarker>): String {
 @Composable
 fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: MestrandoViewModel) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val map by vm.campaignMap(campaign.id).collectAsState(initial = null)
     val markers = remember(map?.markersJson) { decodeMarkers(map?.markersJson) }
     var selecting by remember { mutableStateOf(false) }
@@ -165,32 +167,37 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
             }
             markers.forEach { marker ->
                 val entry = byId[marker.entryId] ?: return@forEach
+                var dragOffset by remember(marker.entryId) { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
                 val color = when (entry.category) {
                     "Cidades" -> Color(0xFF64B5F6)
                     "Dungeons" -> Color(0xFFE57373)
                     else -> Color(0xFF81C784)
                 }
                 Box(
-                    Modifier.offset(x = maxWidth * marker.x - 15.dp, y = maxHeight * marker.y - 15.dp)
+                    Modifier.offset(
+                        x = maxWidth * marker.x - 15.dp + with(density) { dragOffset.x.toDp() },
+                        y = maxHeight * marker.y - 15.dp + with(density) { dragOffset.y.toDp() }
+                    )
                         .size(30.dp).zIndex(2f).shadow(4.dp, CircleShape).clip(CircleShape)
                         .background(color).border(2.dp, Color.White, CircleShape)
                         .pointerInput(marker.entryId) { detectTapGestures { selectedMarker = marker.entryId } }
-                        .pointerInput(marker.entryId, markers, mapSize) {
-                            var totalDragX = 0f
-                            var totalDragY = 0f
-                            detectDragGestures { change, drag ->
-                                change.consume()
-                                totalDragX += drag.x
-                                totalDragY += drag.y
-                                if (mapSize.width > 0 && mapSize.height > 0) {
-                                    val updated = markers.map {
-                                        if (it.entryId == marker.entryId) it.copy(
-                                            x = (marker.x + totalDragX / mapSize.width).coerceIn(0f, 1f),
-                                            y = (marker.y + totalDragY / mapSize.height).coerceIn(0f, 1f)
-                                        ) else it
+                        .pointerInput(marker.entryId, mapSize) {
+                            detectDragGestures(
+                                onDragEnd = {
+                                    if (mapSize.width > 0 && mapSize.height > 0) {
+                                        val updated = markers.map {
+                                            if (it.entryId == marker.entryId) it.copy(
+                                                x = (marker.x + dragOffset.x / mapSize.width).coerceIn(0f, 1f),
+                                                y = (marker.y + dragOffset.y / mapSize.height).coerceIn(0f, 1f)
+                                            ) else it
+                                        }
+                                        vm.saveCampaignMap(CampaignMap(campaign.id, map?.imageUri, encodeMarkers(updated)))
                                     }
-                                    vm.saveCampaignMap(CampaignMap(campaign.id, map?.imageUri, encodeMarkers(updated)))
+                                    dragOffset = androidx.compose.ui.geometry.Offset.Zero
                                 }
+                            ) { change, drag ->
+                                change.consume()
+                                dragOffset += drag
                             }
                         },
                     contentAlignment = Alignment.Center
