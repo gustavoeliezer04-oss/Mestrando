@@ -10,6 +10,7 @@ import androidx.room.Insert
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -73,6 +74,16 @@ data class SessionEntry(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Entity(
+    tableName = "campaign_maps",
+    foreignKeys = [ForeignKey(entity = Campaign::class, parentColumns = ["id"], childColumns = ["campaignId"], onDelete = ForeignKey.CASCADE)]
+)
+data class CampaignMap(
+    @PrimaryKey val campaignId: Long,
+    val imageUri: String? = null,
+    @ColumnInfo(defaultValue = "'[]'") val markersJson: String = "[]"
+)
+
 @Dao
 interface MestrandoDao {
     @Query("SELECT * FROM campaigns ORDER BY createdAt DESC")
@@ -95,6 +106,12 @@ interface MestrandoDao {
     @Query("SELECT * FROM entries WHERE campaignId = :campaignId ORDER BY createdAt DESC")
     fun observeCampaignEntries(campaignId: Long): Flow<List<SessionEntry>>
 
+    @Query("SELECT * FROM campaign_maps WHERE campaignId = :campaignId LIMIT 1")
+    fun observeCampaignMap(campaignId: Long): Flow<CampaignMap?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveCampaignMap(map: CampaignMap)
+
     @Query("SELECT campaigns.ruleset FROM campaigns INNER JOIN sessions ON campaigns.id = sessions.campaignId WHERE sessions.id = :sessionId LIMIT 1")
     fun observeRulesetForSession(sessionId: Long): Flow<String?>
 
@@ -103,7 +120,7 @@ interface MestrandoDao {
     @Delete suspend fun deleteEntry(entry: SessionEntry)
 }
 
-@Database(entities = [Campaign::class, GameSession::class, SessionEntry::class], version = 4, exportSchema = false)
+@Database(entities = [Campaign::class, GameSession::class, SessionEntry::class, CampaignMap::class], version = 5, exportSchema = false)
 abstract class MestrandoDatabase : RoomDatabase() {
     abstract fun dao(): MestrandoDao
 
@@ -154,11 +171,24 @@ abstract class MestrandoDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS campaign_maps (
+                        campaignId INTEGER NOT NULL PRIMARY KEY,
+                        imageUri TEXT,
+                        markersJson TEXT NOT NULL DEFAULT '[]',
+                        FOREIGN KEY(campaignId) REFERENCES campaigns(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+            }
+        }
+
         @Volatile private var instance: MestrandoDatabase? = null
         fun get(context: Context): MestrandoDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext, MestrandoDatabase::class.java, "mestrando.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
         }
     }
 }
