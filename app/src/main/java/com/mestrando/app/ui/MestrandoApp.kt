@@ -523,6 +523,21 @@ private fun entryFieldSpecs(category: String, ruleset: String): List<EntryFieldS
     }
 }
 
+private val monsterAbilityCodes = listOf("str", "dex", "con", "int", "wis", "cha")
+private val monsterAbilityLabels = listOf("FOR", "DES", "CON", "INT", "SAB", "CAR")
+private val characterPointBuyCosts = mapOf(8 to 0, 9 to 1, 10 to 2, 11 to 3, 12 to 4, 13 to 5, 14 to 7, 15 to 9)
+
+private fun parseMonsterAbilities(summary: String): Map<String, Int> =
+    monsterAbilityCodes.mapIndexedNotNull { index, code ->
+        Regex("\\b${monsterAbilityLabels[index]}\\s+(\\d+)", RegexOption.IGNORE_CASE)
+            .find(summary)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { code to it }
+    }.toMap()
+
+private fun monsterPointBuySpent(values: Map<String, String>): Int =
+    monsterAbilityCodes.sumOf { code ->
+        characterPointBuyCosts[values["ability_$code"]?.toIntOrNull() ?: 8] ?: 99
+    }
+
 @Composable
 private fun EntryEditorDialog(
     category: String, ruleset: String, existing: SessionEntry?, onDismiss: () -> Unit,
@@ -535,22 +550,85 @@ private fun EntryEditorDialog(
     val specs = remember(category, ruleset) { entryFieldSpecs(category, ruleset) }
     var title by remember(existing?.id) { mutableStateOf(existing?.title.orEmpty()) }
     var description by remember(existing?.id) { mutableStateOf(existing?.description.orEmpty()) }
+    var attributeMethod by remember(existing?.id, category) {
+        mutableStateOf(
+            if (category != "Inimigos") "NONE"
+            else runCatching {
+                JSONObject(existing?.detailsJson ?: "{}").optString("attributeMethod", "ND_GUIDE")
+            }.getOrDefault("ND_GUIDE")
+        )
+    }
     val values = remember(existing?.id, category, ruleset) {
         val map = androidx.compose.runtime.mutableStateMapOf<String, String>()
         val json = runCatching { JSONObject(existing?.detailsJson ?: "{}") }.getOrDefault(JSONObject())
         specs.forEach { map[it.key] = json.optString(it.key, "") }
+        if (category == "Inimigos") {
+            val importedScores = parseMonsterAbilities(json.optString("abilities", ""))
+            monsterAbilityCodes.forEach { code ->
+                val initial = if (existing == null && attributeMethod == "POINT_BUY") "8" else "10"
+                map["ability_$code"] = json.optString(
+                    "ability_$code",
+                    (importedScores[code] ?: initial.toInt()).toString()
+                )
+            }
+        }
         map
     }
+
+    fun setManualAbilityMethod(method: String) {
+        attributeMethod = method
+        values["creature"] = ""
+        monsterAbilityCodes.forEach { code ->
+            values["ability_$code"] = if (method == "POINT_BUY") "8" else "10"
+        }
+        values["abilities"] = ""
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (existing == null) "Criar $category" else "Editar $category") },
         text = {
-            Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text("D&D 5e · $ruleset", color = Gold, style = MaterialTheme.typography.labelMedium)
-                OutlinedTextField(title, { title = it }, label = { Text("Nome (livre)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    title, { title = it }, label = { Text("Nome (livre)") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth()
+                )
+
+                if (category == "Inimigos" && existing == null) {
+                    Text("ORIGEM DOS ATRIBUTOS", color = Gold, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = attributeMethod == "POINT_BUY",
+                            onClick = { setManualAbilityMethod("POINT_BUY") },
+                            label = { Text("27 pontos") }
+                        )
+                        FilterChip(
+                            selected = attributeMethod == "ND_GUIDE",
+                            onClick = { setManualAbilityMethod("ND_GUIDE") },
+                            label = { Text("Referência por ND") }
+                        )
+                    }
+                    Text(
+                        when (attributeMethod) {
+                            "CATALOG" -> "Ao selecionar uma criatura do SRD, os seis atributos originais dela serão importados automaticamente."
+                            "POINT_BUY" -> "A ficha começa com todos os atributos em 8. Após salvar o inimigo, distribua até 27 pontos, respeitando os custos e o limite 15. Essa é a regra oficial de compra de pontos de personagens, oferecida aqui como método opcional de criação de monstros."
+                            else -> "A ficha começa com atributos 10. Após salvar, você poderá ajustá-los livremente. Use o ND e as diretrizes de criação de monstros do D&D $ruleset como referência; essas diretrizes não estabelecem um orçamento de pontos para os seis atributos."
+                        },
+                        color = Muted, style = MaterialTheme.typography.bodySmall
+                    )
+                }
+
                 specs.forEach { spec ->
-                    if (spec.key == "creature" || spec.key == "catalogItem") {
+                    if (category == "Inimigos" && spec.key == "abilities") {
+                        // Os atributos só são editáveis depois que o inimigo for salvo.
+                    } else if (spec.key == "creature" || spec.key == "catalogItem") {
                         val source = if (spec.key == "creature") catalog.creatures.map { it.name } else catalog.items.map { it.name }
                         var expanded by remember(spec.key) { mutableStateOf(false) }
                         val query = values[spec.key].orEmpty()
@@ -578,6 +656,11 @@ private fun EntryEditorDialog(
                                                 values["hitPoints"] = creature.hitPoints
                                                 values["speed"] = creature.speed
                                                 values["abilities"] = creature.abilities
+                                                val scores = parseMonsterAbilities(creature.abilities)
+                                                monsterAbilityCodes.forEach { code ->
+                                                    values["ability_$code"] = (scores[code] ?: 10).toString()
+                                                }
+                                                attributeMethod = "CATALOG"
                                                 values["senses"] = creature.senses
                                                 values["resistances"] = creature.resistances
                                                 values["traits"] = creature.traits
@@ -598,9 +681,13 @@ private fun EntryEditorDialog(
                             }
                         }
                     } else if (spec.options.isEmpty()) {
-                        OutlinedTextField(values[spec.key].orEmpty(), { values[spec.key] = it },
-                            label = { Text(spec.label) }, placeholder = { if (spec.hint.isNotBlank()) Text(spec.hint) },
-                            modifier = Modifier.fillMaxWidth(), minLines = if (spec.hint.length > 28) 2 else 1)
+                        OutlinedTextField(
+                            values[spec.key].orEmpty(), { values[spec.key] = it },
+                            label = { Text(spec.label) },
+                            placeholder = { if (spec.hint.isNotBlank()) Text(spec.hint) },
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = if (spec.hint.length > 28) 2 else 1
+                        )
                     } else {
                         var expanded by remember(spec.key) { mutableStateOf(false) }
                         Box(Modifier.fillMaxWidth()) {
@@ -613,15 +700,8 @@ private fun EntryEditorDialog(
                                 trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) },
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            Box(
-                                Modifier
-                                    .matchParentSize()
-                                    .clickable { expanded = true }
-                            )
-                            DropdownMenu(
-                                expanded = expanded,
-                                onDismissRequest = { expanded = false }
-                            ) {
+                            Box(Modifier.matchParentSize().clickable { expanded = true })
+                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                                 DropdownMenuItem(
                                     text = { Text("Não definido") },
                                     onClick = { values[spec.key] = ""; expanded = false }
@@ -636,20 +716,86 @@ private fun EntryEditorDialog(
                         }
                     }
                 }
-                OutlinedTextField(description, { description = it }, label = { Text("Descrição livre / observações") },
-                    modifier = Modifier.fillMaxWidth(), minLines = 3)
+
+                if (category == "Inimigos" && existing != null) {
+                    Divider(color = Muted.copy(alpha = 0.35f))
+                    Text("ATRIBUTOS DO INIMIGO", color = Gold, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        when (attributeMethod) {
+                            "POINT_BUY" -> "Compra de pontos: orçamento de 27; valores entre 8 e 15. A tabela de custos é a mesma nas regras 2014 e 2024."
+                            "CATALOG" -> "Atributos importados do SRD $ruleset. As alterações abaixo afetam somente esta ficha, não o catálogo."
+                            else -> "Referência por ND: edição livre. O ND deve ser avaliado pelas diretrizes de criação de monstros da versão $ruleset; não há orçamento oficial de pontos para atributos de monstros."
+                        },
+                        color = Muted, style = MaterialTheme.typography.bodySmall
+                    )
+                    if (attributeMethod == "POINT_BUY") {
+                        val spent = monsterPointBuySpent(values)
+                        val remaining = 27 - spent
+                        Text(
+                            if (remaining >= 0) "Pontos restantes: $remaining / 27" else "Orçamento excedido em ${-remaining} ponto(s). Reduza algum atributo.",
+                            color = if (remaining >= 0) Gold else MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    monsterAbilityCodes.forEachIndexed { index, code ->
+                        val score = values["ability_$code"]?.toIntOrNull() ?: 10
+                        val pointBuy = attributeMethod == "POINT_BUY"
+                        val currentCost = characterPointBuyCosts[score]
+                        val nextCost = characterPointBuyCosts[score + 1]
+                        val canDecrease = if (pointBuy) score > 8 && currentCost != null else score > 1
+                        val canIncrease = if (pointBuy) {
+                            score < 15 && currentCost != null && nextCost != null &&
+                                monsterPointBuySpent(values) + (nextCost - currentCost) <= 27
+                        } else {
+                            score < 30
+                        }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(monsterAbilityLabels[index], color = Parchment, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            TextButton(
+                                onClick = { values["ability_$code"] = (score - 1).toString() },
+                                enabled = canDecrease
+                            ) { Text("−") }
+                            Text(score.toString(), color = Parchment, fontWeight = FontWeight.Bold)
+                            TextButton(
+                                onClick = { values["ability_$code"] = (score + 1).toString() },
+                                enabled = canIncrease
+                            ) { Text("+") }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    description, { description = it },
+                    label = { Text("Descrição livre / observações") },
+                    modifier = Modifier.fillMaxWidth(), minLines = 3
+                )
             }
         },
-        confirmButton = { TextButton(onClick = {
-            val json = JSONObject()
-            specs.forEach { json.put(it.key, values[it.key].orEmpty()) }
-            onSave(title.trim(), description.trim(), json.toString())
-        }, enabled = title.isNotBlank()) { Text("Salvar") } },
+        confirmButton = {
+            TextButton(onClick = {
+                val json = JSONObject()
+                specs.forEach { json.put(it.key, values[it.key].orEmpty()) }
+                if (category == "Inimigos") {
+                    json.put("attributeMethod", attributeMethod)
+                    val summary = monsterAbilityCodes.mapIndexed { index, code ->
+                        "${monsterAbilityLabels[index]} ${values["ability_$code"]?.toIntOrNull() ?: 10}"
+                    }.joinToString(" · ")
+                    json.put("abilities", summary)
+                    monsterAbilityCodes.forEach { code ->
+                        json.put("ability_$code", values["ability_$code"]?.toIntOrNull() ?: 10)
+                    }
+                }
+                onSave(title.trim(), description.trim(), json.toString())
+            }, enabled = title.isNotBlank()) { Text("Salvar") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
         containerColor = Panel, titleContentColor = Parchment, textContentColor = Parchment
     )
 }
-
 
 private fun translateCreatureType(value: String): String = when (value.lowercase()) {
     "aberration" -> "Aberração"; "beast" -> "Besta"; "celestial" -> "Celestial"
