@@ -46,17 +46,26 @@ data class GameSession(
 
 @Entity(
     tableName = "entries",
-    foreignKeys = [ForeignKey(
-        entity = GameSession::class,
-        parentColumns = ["id"],
-        childColumns = ["sessionId"],
-        onDelete = ForeignKey.CASCADE
-    )],
-    indices = [Index("sessionId")]
+    foreignKeys = [
+        ForeignKey(
+            entity = GameSession::class,
+            parentColumns = ["id"],
+            childColumns = ["sessionId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = Campaign::class,
+            parentColumns = ["id"],
+            childColumns = ["campaignId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("sessionId"), Index("campaignId")]
 )
 data class SessionEntry(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val sessionId: Long,
+    val sessionId: Long?,
+    val campaignId: Long?,
     val category: String,
     val title: String,
     val description: String = "",
@@ -83,6 +92,9 @@ interface MestrandoDao {
     @Query("SELECT * FROM entries WHERE sessionId = :sessionId ORDER BY createdAt DESC")
     fun observeEntries(sessionId: Long): Flow<List<SessionEntry>>
 
+    @Query("SELECT * FROM entries WHERE campaignId = :campaignId ORDER BY createdAt DESC")
+    fun observeCampaignEntries(campaignId: Long): Flow<List<SessionEntry>>
+
     @Query("SELECT campaigns.ruleset FROM campaigns INNER JOIN sessions ON campaigns.id = sessions.campaignId WHERE sessions.id = :sessionId LIMIT 1")
     fun observeRulesetForSession(sessionId: Long): Flow<String?>
 
@@ -91,7 +103,7 @@ interface MestrandoDao {
     @Delete suspend fun deleteEntry(entry: SessionEntry)
 }
 
-@Database(entities = [Campaign::class, GameSession::class, SessionEntry::class], version = 3, exportSchema = false)
+@Database(entities = [Campaign::class, GameSession::class, SessionEntry::class], version = 4, exportSchema = false)
 abstract class MestrandoDatabase : RoomDatabase() {
     abstract fun dao(): MestrandoDao
 
@@ -108,11 +120,45 @@ abstract class MestrandoDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("""
+                    CREATE TABLE entries_new (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        sessionId INTEGER,
+                        campaignId INTEGER,
+                        category TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        description TEXT NOT NULL,
+                        detailsJson TEXT NOT NULL DEFAULT '{}',
+                        createdAt INTEGER NOT NULL,
+                        FOREIGN KEY(sessionId) REFERENCES sessions(id) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(campaignId) REFERENCES campaigns(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                database.execSQL("""
+                    INSERT INTO entries_new (id, sessionId, campaignId, category, title, description, detailsJson, createdAt)
+                    SELECT
+                        id,
+                        CASE WHEN category IN ('NPCs', 'Dungeons', 'Cidades') THEN NULL ELSE sessionId END,
+                        CASE WHEN category IN ('NPCs', 'Dungeons', 'Cidades')
+                            THEN (SELECT campaignId FROM sessions WHERE sessions.id = entries.sessionId)
+                            ELSE NULL END,
+                        category, title, description, detailsJson, createdAt
+                    FROM entries
+                """.trimIndent())
+                database.execSQL("DROP TABLE entries")
+                database.execSQL("ALTER TABLE entries_new RENAME TO entries")
+                database.execSQL("CREATE INDEX index_entries_sessionId ON entries(sessionId)")
+                database.execSQL("CREATE INDEX index_entries_campaignId ON entries(campaignId)")
+            }
+        }
+
         @Volatile private var instance: MestrandoDatabase? = null
         fun get(context: Context): MestrandoDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext, MestrandoDatabase::class.java, "mestrando.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
         }
     }
 }

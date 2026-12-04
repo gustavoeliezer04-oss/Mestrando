@@ -8,6 +8,12 @@ O Mestrando é um aplicativo Android pensado para ajudar mestres a organizar cam
 
 ---
 
+## Organização de campanha e sessões
+
+NPCs, cidades e dungeons são cadastrados no **Mundo da campanha** e ficam disponíveis em todas as sessões daquela campanha. Inimigos, loots e anotações continuam vinculados à sessão em que foram registrados.
+
+Na atualização do banco de dados, NPCs, cidades e dungeons já cadastrados em sessões são transferidos automaticamente para a campanha correspondente, preservando seus dados. Os demais registros permanecem nas sessões.
+
 ## O que já existe
 
 O projeto está em desenvolvimento e sua primeira versão está concentrada no fluxo principal do mestre.

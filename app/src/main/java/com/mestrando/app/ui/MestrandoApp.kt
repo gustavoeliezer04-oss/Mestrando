@@ -63,7 +63,16 @@ fun MestrandoApp(vm: MestrandoViewModel) {
                     val id = entry.arguments?.getLong("id") ?: return@composable
                     val campaigns by vm.campaigns.collectAsState(initial = emptyList())
                     campaigns.firstOrNull { it.id == id }?.let { campaign ->
-                        CampaignScreen(campaign, vm, { nav.popBackStack() }) { nav.navigate("session/${it.id}") }
+                        CampaignScreen(campaign, vm, { nav.popBackStack() }, { nav.navigate("campaign_world/$id") }) {
+                            nav.navigate("session/${it.id}")
+                        }
+                    }
+                }
+                composable("campaign_world/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+                    val id = entry.arguments?.getLong("id") ?: return@composable
+                    val campaigns by vm.campaigns.collectAsState(initial = emptyList())
+                    campaigns.firstOrNull { it.id == id }?.let { campaign ->
+                        CampaignWorldScreen(campaign, vm, language) { nav.popBackStack() }
                     }
                 }
                 composable("session/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
@@ -238,7 +247,7 @@ private fun CampaignsScreen(vm: MestrandoViewModel, onOpen: (Campaign) -> Unit) 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CampaignScreen(campaign: Campaign, vm: MestrandoViewModel, onBack: () -> Unit, onOpen: (GameSession) -> Unit) {
+private fun CampaignScreen(campaign: Campaign, vm: MestrandoViewModel, onBack: () -> Unit, onOpenWorld: () -> Unit, onOpen: (GameSession) -> Unit) {
     val sessions by vm.sessions(campaign.id).collectAsState(initial = emptyList())
     var create by remember { mutableStateOf(false) }
     var editCampaign by remember { mutableStateOf(false) }
@@ -261,6 +270,21 @@ private fun CampaignScreen(campaign: Campaign, vm: MestrandoViewModel, onBack: (
                 Text(campaign.description.ifBlank { "Sem descrição cadastrada." }, color = Muted)
                 Spacer(Modifier.height(8.dp))
                 RulesetLabel(campaign.ruleset)
+                Spacer(Modifier.height(16.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenWorld),
+                    colors = CardDefaults.cardColors(containerColor = Panel),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Public, null, tint = Gold, modifier = Modifier.size(30.dp))
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text("Mundo da campanha", color = Parchment, fontWeight = FontWeight.Bold)
+                            Text("NPCs, cidades e dungeons que permanecem entre sessões", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Icon(Icons.Default.ChevronRight, null, tint = Gold)
+                    }
+                }
                 Spacer(Modifier.height(20.dp))
                 Heading("Sessões", "${sessions.size} registradas")
             }
@@ -291,10 +315,9 @@ private data class Category(val name: String, val icon: ImageVector)
 private fun SessionScreen(sessionId: Long, vm: MestrandoViewModel, language: String, onBack: () -> Unit) {
     val entries by vm.entries(sessionId).collectAsState(initial = emptyList())
     val ruleset by vm.rulesetForSession(sessionId).collectAsState(initial = "2024")
-    val categories = listOf(Category("NPCs", Icons.Default.Groups), Category("Inimigos", Icons.Default.Gavel),
-        Category("Loots", Icons.Default.Diamond), Category("Dungeons", Icons.Default.Shield),
-        Category("Cidades", Icons.Default.LocationOn), Category("Anotações", Icons.Default.Notes))
-    var selected by remember { mutableStateOf("NPCs") }
+    val categories = listOf(Category("Inimigos", Icons.Default.Gavel),
+        Category("Loots", Icons.Default.Diamond), Category("Anotações", Icons.Default.Notes))
+    var selected by remember { mutableStateOf("Inimigos") }
     var create by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<SessionEntry?>(null) }
     var deleting by remember { mutableStateOf<SessionEntry?>(null) }
@@ -310,7 +333,7 @@ private fun SessionScreen(sessionId: Long, vm: MestrandoViewModel, language: Str
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
-                Heading("Categorias", "Elementos desta sessão")
+                Heading("Categorias", "Registros exclusivos desta sessão")
                 Spacer(Modifier.height(8.dp))
                 categories.chunked(2).forEach { pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
@@ -334,6 +357,80 @@ private fun SessionScreen(sessionId: Long, vm: MestrandoViewModel, language: Str
     } }
     deleting?.let { item -> ConfirmDeleteDialog("Excluir item?", "${item.title} será removido desta sessão.",
         { deleting = null }) { vm.removeEntry(item); deleting = null } }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CampaignWorldScreen(campaign: Campaign, vm: MestrandoViewModel, language: String, onBack: () -> Unit) {
+    val entries by vm.campaignEntries(campaign.id).collectAsState(initial = emptyList())
+    val categories = listOf(
+        Category("NPCs", Icons.Default.Groups),
+        Category("Dungeons", Icons.Default.Shield),
+        Category("Cidades", Icons.Default.LocationOn)
+    )
+    var selected by remember { mutableStateOf("NPCs") }
+    var create by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<SessionEntry?>(null) }
+    var deleting by remember { mutableStateOf<SessionEntry?>(null) }
+    val filtered = entries.filter { it.category == selected }
+
+    Scaffold(
+        containerColor = Ink,
+        topBar = { TopAppBar(
+            title = { Column {
+                Text("Mundo da campanha", color = Parchment, fontWeight = FontWeight.Bold)
+                Text(campaign.name, color = Muted, style = MaterialTheme.typography.labelSmall)
+            } },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar") } },
+            colors = barColors()
+        ) },
+        floatingActionButton = { FloatingActionButton(onClick = { create = true }, containerColor = Gold, contentColor = Ink) {
+            Icon(Icons.Default.Add, "Adicionar elemento")
+        } }
+    ) { padding ->
+        LazyColumn(
+            Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item {
+                Heading("Elementos persistentes", "Tudo aqui pertence à campanha e continua disponível em todas as sessões.")
+                Spacer(Modifier.height(10.dp))
+                categories.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+                        pair.forEach { category ->
+                            CategoryTile(category, selected == category.name, Modifier.weight(1f)) { selected = category.name }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Heading(selected, "${filtered.size} registrados na campanha")
+            }
+            if (filtered.isEmpty()) item {
+                Empty("Nada registrado ainda", "Toque em + para adicionar o primeiro elemento ao mundo da campanha.")
+            }
+            items(filtered, key = { it.id }) { item ->
+                EntryCard(item, { editing = item }, { deleting = item })
+            }
+        }
+    }
+    if (create) EntryEditorDialog(selected, campaign.ruleset, language, null, { create = false }) { title, description, detailsJson ->
+        vm.addCampaignEntry(campaign.id, selected, title, description, detailsJson)
+        create = false
+    }
+    editing?.let { item ->
+        EntryEditorDialog(item.category, campaign.ruleset, language, item, { editing = null }) { title, description, detailsJson ->
+            vm.updateEntry(item.copy(title = title, description = description, detailsJson = detailsJson))
+            editing = null
+        }
+    }
+    deleting?.let { item ->
+        ConfirmDeleteDialog("Excluir elemento?", "${item.title} será removido do mundo desta campanha.", { deleting = null }) {
+            vm.removeEntry(item)
+            deleting = null
+        }
+    }
 }
 
 @Composable
@@ -803,33 +900,106 @@ private fun EntryEditorDialog(
                     } else if (spec.key == "catalogItem") {
                         var expanded by remember(spec.key) { mutableStateOf(false) }
                         val query = values[spec.key].orEmpty()
-                        val matches = catalog.items.filter { it.name.contains(query, ignoreCase = true) || it.localizedName.orEmpty().contains(query, ignoreCase = true) || it.displayName.contains(query, ignoreCase = true) }.take(12).map { it.displayName }
+                        val normalizedQuery = query.trim()
+                        val matches = catalog.items
+                            .filter { item ->
+                                normalizedQuery.isBlank() ||
+                                    listOf(item.name, item.localizedName.orEmpty(), item.displayName,
+                                        item.category, item.originalCategory, item.rarity)
+                                        .any { it.contains(normalizedQuery, ignoreCase = true) }
+                            }
+                            .sortedWith(
+                                compareBy<com.mestrando.app.data.SrdItem> {
+                                    when {
+                                        normalizedQuery.isBlank() -> 2
+                                        it.displayName.equals(normalizedQuery, ignoreCase = true) ||
+                                            it.name.equals(normalizedQuery, ignoreCase = true) -> 0
+                                        it.displayName.startsWith(normalizedQuery, ignoreCase = true) ||
+                                            it.name.startsWith(normalizedQuery, ignoreCase = true) -> 1
+                                        else -> 2
+                                    }
+                                }.thenBy { it.displayName }
+                            )
                         if (language == "pt-BR") {
                             Text("Nomes de itens traduzidos quando disponíveis; descrições detalhadas permanecem no inglês original.", color = Muted, style = MaterialTheme.typography.labelSmall)
                         }
-                        Box(Modifier.fillMaxWidth()) {
+                        Column(
+                            Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             OutlinedTextField(
                                 value = query,
-                                onValueChange = { values[spec.key] = it; expanded = true },
+                                onValueChange = {
+                                    values[spec.key] = it
+                                    expanded = true
+                                },
                                 label = { Text(spec.label) },
-                                placeholder = { Text("Digite para pesquisar ou use um nome próprio") },
+                                placeholder = { Text("Nome, categoria ou raridade") },
                                 modifier = Modifier.fillMaxWidth(),
-                                singleLine = true
-                            )
-                            DropdownMenu(expanded && matches.isNotEmpty(), { expanded = false }) {
-                                matches.forEach { option ->
-                                    DropdownMenuItem(text = { Text(option) }, onClick = {
-                                        values[spec.key] = option
-                                        expanded = false
-                                        catalog.items.firstOrNull { it.displayName == option || it.name == option || it.localizedName == option }?.let { item ->
-                                            values["rarity"] = item.rarity
-                                            values["properties"] = item.description
-                                            values["attunement"] = item.attunement
-                                            values["value"] = item.cost
-                                            values["weight"] = item.weight
-                                            values["lootType"] = translateItemCategory(item.category, item.rarity)
+                                singleLine = true,
+                                trailingIcon = {
+                                    if (query.isNotEmpty()) {
+                                        IconButton(onClick = { values[spec.key] = ""; expanded = true }) {
+                                            Icon(Icons.Default.Close, contentDescription = "Limpar pesquisa")
                                         }
-                                    })
+                                    } else {
+                                        Icon(Icons.Default.Search, contentDescription = null)
+                                    }
+                                }
+                            )
+                            Text(
+                                if (normalizedQuery.isBlank()) "Catálogo SRD $ruleset · ${catalog.items.size} itens"
+                                else "${matches.size} resultado(s) · buscando por nome, categoria ou raridade",
+                                color = Muted,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            if (expanded) {
+                                if (matches.isEmpty()) {
+                                    Text(
+                                        "Nenhum item encontrado. Tente outro nome ou categoria.",
+                                        color = Muted,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    )
+                                } else {
+                                    Column(
+                                        Modifier.fillMaxWidth().heightIn(max = 260.dp)
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(vertical = 2.dp)
+                                    ) {
+                                        matches.take(if (normalizedQuery.isBlank()) 8 else 20).forEach { item ->
+                                            Column(
+                                                Modifier.fillMaxWidth()
+                                                    .clickable {
+                                                        values[spec.key] = item.displayName
+                                                        expanded = false
+                                                        values["rarity"] = item.rarity
+                                                        values["properties"] = item.description
+                                                        values["attunement"] = item.attunement
+                                                        values["value"] = item.cost
+                                                        values["weight"] = item.weight
+                                                        values["lootType"] = translateItemCategory(item.category, item.rarity)
+                                                    }
+                                                    .padding(horizontal = 10.dp, vertical = 9.dp)
+                                            ) {
+                                                Text(item.displayName, color = Parchment, fontWeight = FontWeight.SemiBold)
+                                                Text(
+                                                    "${item.category} · ${item.rarity}",
+                                                    color = Gold,
+                                                    style = MaterialTheme.typography.labelSmall
+                                                )
+                                                Text(
+                                                    listOfNotNull(
+                                                        item.cost.takeIf { it.isNotBlank() },
+                                                        item.weight.takeIf { it.isNotBlank() }?.let { "Peso $it" }
+                                                    ).joinToString(" · ").ifBlank { "Sem valor ou peso informado" },
+                                                    color = Muted,
+                                                    style = MaterialTheme.typography.labelSmall
+                                                )
+                                            }
+                                            Divider(color = Muted.copy(alpha = .18f))
+                                        }
+                                    }
                                 }
                             }
                         }
