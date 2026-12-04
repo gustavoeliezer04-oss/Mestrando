@@ -14,6 +14,10 @@ NPCs, cidades e dungeons são cadastrados no **Mundo da campanha** e ficam dispo
 
 Na atualização do banco de dados, NPCs, cidades e dungeons já cadastrados em sessões são transferidos automaticamente para a campanha correspondente, preservando seus dados. Os demais registros permanecem nas sessões.
 
+## Mapa da campanha
+
+Cada campanha pode ter uma imagem de mapa importada do aparelho. Cidades, NPCs e dungeons já cadastrados podem ser posicionados como marcadores, consultados e reposicionados por arraste. Retirar um marcador não exclui o cadastro do elemento. A imagem é copiada para o armazenamento privado do aplicativo e as posições são mantidas localmente no banco Room, sem depender de conexão ou serviço remoto.
+
 ## O que já existe
 
 O projeto está em desenvolvimento e sua primeira versão está concentrada no fluxo principal do mestre.
