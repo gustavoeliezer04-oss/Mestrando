@@ -212,7 +212,7 @@ object SrdLocalization {
         "scimitar" to "Cimitarra", "scale-mail" to "Brunea", "shortbow" to "Arco Curto",
         "shortsword" to "Espada Curta", "sickle" to "Foice", "sling" to "Funda", "spear" to "Lança",
         "spellbook" to "Livro de Magias", "trident" to "Tridente", "war-pick" to "Picareta de Guerra",
-        "warhammer" to "Martelo de Guerra"
+        "warhammer" to "Martelo de Guerra",
         "adamantine-armor" to "Armadura de Adamante",
         "ammunition" to "Munição", "ammunition-1" to "Munição +1", "ammunition-2" to "Munição +2",
         "ammunition-3" to "Munição +3", "amulet-of-health" to "Amuleto da Saúde",
