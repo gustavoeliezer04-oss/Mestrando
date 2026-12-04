@@ -1,0 +1,11 @@
+D&D SRD CONTENT — LICENSE AND ATTRIBUTION
+
+SRD 5.1 (ruleset compatible with the 2014 fifth-edition rules)
+This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode.
+
+SRD 5.2.1 (ruleset compatible with the 2024 fifth-edition rules)
+This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.
+
+The bundled JSON catalogs are structured, filtered datasets derived from the SRD reference data published by 5e-bits/5e-database (https://github.com/5e-bits/5e-database). The catalogs are stored in the app so that reference lookups work offline. The Mestrando interface labels and creation templates are original adaptations; the reference catalog text is retained in its source language.
+
+Mestrando is an unofficial tool and is not affiliated with or endorsed by Wizards of the Coast.
