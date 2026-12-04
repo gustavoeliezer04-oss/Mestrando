@@ -176,13 +176,17 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
                         .background(color).border(2.dp, Color.White, CircleShape)
                         .pointerInput(marker.entryId) { detectTapGestures { selectedMarker = marker.entryId } }
                         .pointerInput(marker.entryId, markers, mapSize) {
+                            var totalDragX = 0f
+                            var totalDragY = 0f
                             detectDragGestures { change, drag ->
                                 change.consume()
+                                totalDragX += drag.x
+                                totalDragY += drag.y
                                 if (mapSize.width > 0 && mapSize.height > 0) {
                                     val updated = markers.map {
                                         if (it.entryId == marker.entryId) it.copy(
-                                            x = (it.x + drag.x / mapSize.width).coerceIn(0f, 1f),
-                                            y = (it.y + drag.y / mapSize.height).coerceIn(0f, 1f)
+                                            x = (marker.x + totalDragX / mapSize.width).coerceIn(0f, 1f),
+                                            y = (marker.y + totalDragY / mapSize.height).coerceIn(0f, 1f)
                                         ) else it
                                     }
                                     vm.saveCampaignMap(CampaignMap(campaign.id, map?.imageUri, encodeMarkers(updated)))
