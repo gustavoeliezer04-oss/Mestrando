@@ -12,10 +12,10 @@ import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Swords
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -156,7 +156,7 @@ private data class Category(val name: String, val icon: ImageVector)
 private fun SessionScreen(sessionId: Long, vm: MestrandoViewModel, onBack: () -> Unit) {
     val entries by vm.entries(sessionId).collectAsState(initial = emptyList())
     val categories = listOf(
-        Category("NPCs", Icons.Default.Groups), Category("Inimigos", Icons.Default.Swords),
+        Category("NPCs", Icons.Default.Groups), Category("Inimigos", Icons.Default.Gavel),
         Category("Loots", Icons.Default.Diamond), Category("Dungeons", Icons.Default.Shield),
         Category("Cidades", Icons.Default.LocationOn), Category("Anotações", Icons.Default.Notes)
     )
