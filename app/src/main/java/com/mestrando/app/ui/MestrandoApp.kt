@@ -803,33 +803,106 @@ private fun EntryEditorDialog(
                     } else if (spec.key == "catalogItem") {
                         var expanded by remember(spec.key) { mutableStateOf(false) }
                         val query = values[spec.key].orEmpty()
-                        val matches = catalog.items.filter { it.name.contains(query, ignoreCase = true) || it.localizedName.orEmpty().contains(query, ignoreCase = true) || it.displayName.contains(query, ignoreCase = true) }.take(12).map { it.displayName }
+                        val normalizedQuery = query.trim()
+                        val matches = catalog.items
+                            .filter { item ->
+                                normalizedQuery.isBlank() ||
+                                    listOf(item.name, item.localizedName.orEmpty(), item.displayName,
+                                        item.category, item.originalCategory, item.rarity)
+                                        .any { it.contains(normalizedQuery, ignoreCase = true) }
+                            }
+                            .sortedWith(
+                                compareBy<com.mestrando.app.data.SrdItem> {
+                                    when {
+                                        normalizedQuery.isBlank() -> 2
+                                        it.displayName.equals(normalizedQuery, ignoreCase = true) ||
+                                            it.name.equals(normalizedQuery, ignoreCase = true) -> 0
+                                        it.displayName.startsWith(normalizedQuery, ignoreCase = true) ||
+                                            it.name.startsWith(normalizedQuery, ignoreCase = true) -> 1
+                                        else -> 2
+                                    }
+                                }.thenBy { it.displayName }
+                            )
                         if (language == "pt-BR") {
                             Text("Nomes de itens traduzidos quando disponíveis; descrições detalhadas permanecem no inglês original.", color = Muted, style = MaterialTheme.typography.labelSmall)
                         }
-                        Box(Modifier.fillMaxWidth()) {
+                        Column(
+                            Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             OutlinedTextField(
                                 value = query,
-                                onValueChange = { values[spec.key] = it; expanded = true },
+                                onValueChange = {
+                                    values[spec.key] = it
+                                    expanded = true
+                                },
                                 label = { Text(spec.label) },
-                                placeholder = { Text("Digite para pesquisar ou use um nome próprio") },
+                                placeholder = { Text("Nome, categoria ou raridade") },
                                 modifier = Modifier.fillMaxWidth(),
-                                singleLine = true
-                            )
-                            DropdownMenu(expanded && matches.isNotEmpty(), { expanded = false }) {
-                                matches.forEach { option ->
-                                    DropdownMenuItem(text = { Text(option) }, onClick = {
-                                        values[spec.key] = option
-                                        expanded = false
-                                        catalog.items.firstOrNull { it.displayName == option || it.name == option || it.localizedName == option }?.let { item ->
-                                            values["rarity"] = item.rarity
-                                            values["properties"] = item.description
-                                            values["attunement"] = item.attunement
-                                            values["value"] = item.cost
-                                            values["weight"] = item.weight
-                                            values["lootType"] = translateItemCategory(item.category, item.rarity)
+                                singleLine = true,
+                                trailingIcon = {
+                                    if (query.isNotEmpty()) {
+                                        IconButton(onClick = { values[spec.key] = ""; expanded = true }) {
+                                            Icon(Icons.Default.Close, contentDescription = "Limpar pesquisa")
                                         }
-                                    })
+                                    } else {
+                                        Icon(Icons.Default.Search, contentDescription = null)
+                                    }
+                                }
+                            )
+                            Text(
+                                if (normalizedQuery.isBlank()) "Catálogo SRD $ruleset · ${catalog.items.size} itens"
+                                else "${matches.size} resultado(s) · buscando por nome, categoria ou raridade",
+                                color = Muted,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            if (expanded) {
+                                if (matches.isEmpty()) {
+                                    Text(
+                                        "Nenhum item encontrado. Tente outro nome ou categoria.",
+                                        color = Muted,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    )
+                                } else {
+                                    Column(
+                                        Modifier.fillMaxWidth().heightIn(max = 260.dp)
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(vertical = 2.dp)
+                                    ) {
+                                        matches.take(if (normalizedQuery.isBlank()) 8 else 20).forEach { item ->
+                                            Column(
+                                                Modifier.fillMaxWidth()
+                                                    .clickable {
+                                                        values[spec.key] = item.displayName
+                                                        expanded = false
+                                                        values["rarity"] = item.rarity
+                                                        values["properties"] = item.description
+                                                        values["attunement"] = item.attunement
+                                                        values["value"] = item.cost
+                                                        values["weight"] = item.weight
+                                                        values["lootType"] = translateItemCategory(item.category, item.rarity)
+                                                    }
+                                                    .padding(horizontal = 10.dp, vertical = 9.dp)
+                                            ) {
+                                                Text(item.displayName, color = Parchment, fontWeight = FontWeight.SemiBold)
+                                                Text(
+                                                    "${item.category} · ${item.rarity}",
+                                                    color = Gold,
+                                                    style = MaterialTheme.typography.labelSmall
+                                                )
+                                                Text(
+                                                    listOfNotNull(
+                                                        item.cost.takeIf { it.isNotBlank() },
+                                                        item.weight.takeIf { it.isNotBlank() }?.let { "Peso $it" }
+                                                    ).joinToString(" · ").ifBlank { "Sem valor ou peso informado" },
+                                                    color = Muted,
+                                                    style = MaterialTheme.typography.labelSmall
+                                                )
+                                            }
+                                            Divider(color = Muted.copy(alpha = .18f))
+                                        }
+                                    }
                                 }
                             }
                         }
