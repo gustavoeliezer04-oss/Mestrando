@@ -12,6 +12,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "campaigns")
@@ -19,6 +21,7 @@ data class Campaign(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val description: String = "",
+    val ruleset: String = "2024",
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -83,16 +86,22 @@ interface MestrandoDao {
     @Delete suspend fun deleteEntry(entry: SessionEntry)
 }
 
-@Database(entities = [Campaign::class, GameSession::class, SessionEntry::class], version = 1, exportSchema = false)
+@Database(entities = [Campaign::class, GameSession::class, SessionEntry::class], version = 2, exportSchema = false)
 abstract class MestrandoDatabase : RoomDatabase() {
     abstract fun dao(): MestrandoDao
 
     companion object {
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE campaigns ADD COLUMN ruleset TEXT NOT NULL DEFAULT '2024'")
+            }
+        }
+
         @Volatile private var instance: MestrandoDatabase? = null
         fun get(context: Context): MestrandoDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext, MestrandoDatabase::class.java, "mestrando.db"
-            ).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2).build().also { instance = it }
         }
     }
 }
