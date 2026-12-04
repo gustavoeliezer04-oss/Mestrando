@@ -60,7 +60,7 @@ data class SessionEntry(
     val category: String,
     val title: String,
     val description: String = "",
-    val detailsJson: String = "{}",
+    @ColumnInfo(defaultValue = "'{}'") val detailsJson: String = "{}",
     val createdAt: Long = System.currentTimeMillis()
 )
 
