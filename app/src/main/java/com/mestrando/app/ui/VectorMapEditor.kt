@@ -244,13 +244,25 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
             }
         ){
             drawRect(if(dungeon) Color(0xFF302B25) else if(worldMap || editingContinent) Color(0xFF174B65) else Color(0xFFBDA77E))
-            if (editingContinent && selectedContinent != null) {
-                val pts = selectedContinent.points.map { Offset(it.x * size.width, it.y * size.height) }
-                if (pts.size >= 3) {
-                    val landPath = Path().apply { moveTo(pts.first().x, pts.first().y); pts.drop(1).forEach { lineTo(it.x, it.y) }; close() }
-                    drawPath(landPath, Color(0xFFBDAF78))
-                    drawPath(landPath, Color(0xFFE0CF9F), style=Stroke(3f))
+            if (editingContinent && selectedContinent != null && selectedContinent.points.size >= 3) {
+                val source = selectedContinent.points
+                val minX = source.minOf { it.x }; val maxX = source.maxOf { it.x }
+                val minY = source.minOf { it.y }; val maxY = source.maxOf { it.y }
+                val spanX = (maxX - minX).coerceAtLeast(0.001f)
+                val spanY = (maxY - minY).coerceAtLeast(0.001f)
+                val fit = source.map {
+                    Offset(
+                        (0.06f + (it.x - minX) / spanX * 0.88f) * size.width,
+                        (0.06f + (it.y - minY) / spanY * 0.88f) * size.height
+                    )
                 }
+                val landPath = Path().apply {
+                    moveTo(fit.first().x, fit.first().y)
+                    fit.drop(1).forEach { lineTo(it.x, it.y) }
+                    close()
+                }
+                drawPath(landPath, Color(0xFFBDAF78))
+                drawPath(landPath, Color(0xFFE0CF9F), style=Stroke(3f))
             }
             val spacing=if (dungeon) .025f else .04f
             var gx=0f
@@ -332,7 +344,7 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
     }
     if(picker){
         val choices=if(worldMap || editingContinent)locations else npcs
-        AlertDialog(onDismissRequest={picker=false},title={Text(if(continent)"Escolher cidade ou dungeon" else "Escolher NPC")},
+        AlertDialog(onDismissRequest={picker=false},title={Text(if(worldMap || editingContinent)"Escolher cidade ou dungeon" else "Escolher NPC")},
             text={Column(Modifier.heightIn(max=320.dp)){choices.forEach{entry->TextButton(onClick={
                 val pin=VEPin(entry.id,.5f,.5f)
                 savePage(page.copy(pins=page.pins.filterNot{it.entryId==entry.id}+pin));picker=false
