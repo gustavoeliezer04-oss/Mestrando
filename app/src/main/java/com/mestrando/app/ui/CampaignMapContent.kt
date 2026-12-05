@@ -101,6 +101,22 @@ private fun generatedGrid(key: String, cols: Int, rows: Int, category: String?):
     return GridMap(tiles, emptyList())
 }
 
+// Suaviza mapas antigos do protótipo: preserva a maioria do terreno vizinho e elimina o ruído isolado.
+private fun smoothLegacyTerrain(source: List<Int>, cols: Int, rows: Int): List<Int> {
+    if (source.size != cols * rows) return source
+    return List(source.size) { index ->
+        val x = index % cols
+        val y = index / cols
+        val counts = IntArray(terrainColors.size)
+        for (dy in -1..1) for (dx in -1..1) {
+            val xx = (x + dx).coerceIn(0, cols - 1)
+            val yy = (y + dy).coerceIn(0, rows - 1)
+            counts[source[yy * cols + xx].coerceIn(0, terrainColors.lastIndex)]++
+        }
+        counts.indices.maxByOrNull { counts[it] } ?: source[index]
+    }
+}
+
 private fun decodeWorldMap(raw: String?): WorldMapState = runCatching {
     val root = JSONObject(raw ?: "{}")
     val source = root.optJSONObject("maps") ?: JSONObject()
@@ -152,11 +168,14 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
     val key = mapKey(activeLocationId)
     val cols = if (continent) WORLD_COLS else LOCAL_COLS
     val rows = if (continent) WORLD_ROWS else LOCAL_ROWS
-    val grid = remember(world, key, cols, rows, activeLocation?.category) {
-        world.maps[key]?.takeIf { it.tiles.size == cols * rows }
-            ?: generatedGrid(key, cols, rows, activeLocation?.category).let { generated ->
-                generated.copy(pins = world.maps[key]?.pins.orEmpty())
-            }
+    val storedGrid = world.maps[key]
+    val rawTiles = storedGrid?.takeIf { it.tiles.size == cols * rows }?.tiles
+        ?: generatedGrid(key, cols, rows, activeLocation?.category).tiles
+    val displayTiles = remember(rawTiles, continent) {
+        if (continent) smoothLegacyTerrain(rawTiles, cols, rows) else rawTiles
+    }
+    val grid = remember(world, key, cols, rows, activeLocation?.category, displayTiles) {
+        GridMap(displayTiles, storedGrid?.pins.orEmpty())
     }
 
     fun save(next: WorldMapState) {
@@ -199,7 +218,7 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
                         saveGrid(grid.copy(pins = grid.pins.filterNot { it.entryId == selected } + MapPin(selected, col, row)))
                         pendingEntryId = null
                     } else {
-                        val updated = grid.tiles.toMutableList()
+                        val updated = displayTiles.toMutableList()
                         updated[row * cols + col] = brush
                         saveGrid(grid.copy(tiles = updated))
                     }
