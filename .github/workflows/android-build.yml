@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, "rebuild/**"]
   push:
-    branches: [main]
+    branches: [main, "feature/**"]
   workflow_dispatch:
 
 concurrency:
