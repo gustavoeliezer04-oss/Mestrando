@@ -15,3 +15,7 @@ Cada célula guarda um índice de terreno. O toque altera somente a célula sele
 ## Dados
 
 A chave `continent` representa o mapa geral. Cada mapa local usa o ID da cidade ou dungeon. Marcadores guardam o ID do cadastro e a posição em coluna/linha; retirar um marcador não remove o cadastro original. Os NPCs ficam no mapa local onde foram posicionados.
+
+## Leitura visual
+
+O gerador agrupa terrenos em regiões reconhecíveis. A visualização usa símbolos de árvores, montanhas, construções e marcadores, com ruas contínuas nos mapas urbanos e salas conectadas nas dungeons. Mapas antigos do continente recebem suavização visual ao serem exibidos.
