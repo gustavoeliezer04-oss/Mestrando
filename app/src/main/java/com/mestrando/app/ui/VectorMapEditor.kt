@@ -200,7 +200,7 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
             }
         ){
             drawRect(if(dungeon) Color(0xFF302B25) else if(continent) Color(0xFF789A83) else Color(0xFFBDA77E))
-            val spacing=if(dungeon).025f else .04f
+            val spacing=if (dungeon) .025f else .04f
             var gx=0f
             while(gx<=size.width){drawLine(Color.Black.copy(alpha=.18f),Offset(gx,0f),Offset(gx,size.height),1f);gx+=size.width*spacing}
             var gy=0f
