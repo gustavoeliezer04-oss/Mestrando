@@ -151,7 +151,7 @@ private fun encodeWorldMap(state: WorldMapState): String {
 }
 
 @Composable
-fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: MestrandoViewModel) {
+fun LegacyCampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: MestrandoViewModel) {
     val saved by vm.campaignMap(campaign.id).collectAsState(initial = null)
     var world by remember(campaign.id, saved?.markersJson) { mutableStateOf(decodeWorldMap(saved?.markersJson)) }
     var activeLocationId by remember(campaign.id) { mutableStateOf<Long?>(null) }
