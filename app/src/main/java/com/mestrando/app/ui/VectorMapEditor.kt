@@ -164,7 +164,7 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
             .border(1.dp,VEGold.copy(alpha=.55f),RoundedCornerShape(12.dp))
             .pointerInput(tool,page,selected,key){
                 detectTapGestures{offset->
-                    val p=normalized(offset,size.width,size.height)
+                    val p=normalized(offset,size.width.toFloat(),size.height.toFloat())
                     when(tool){
                         "select"->{selected=page.elements.minByOrNull{veDistance(p,it)}?.takeIf{veDistance(p,it)<.07f}?.id}
                         "erase"->{val hit=page.elements.minByOrNull{veDistance(p,it)};if(hit!=null&&veDistance(p,hit)<.07f)savePage(page.copy(elements=page.elements.filterNot{it.id==hit.id}))}
@@ -174,7 +174,7 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
             }
             .pointerInput(tool,page,selected,key){
                 detectDragGestures(onDragStart={offset->
-                    val p=normalized(offset,size.width,size.height)
+                    val p=normalized(offset,size.width.toFloat(),size.height.toFloat())
                     if(tool=="select"){
                         val hit=page.elements.minByOrNull{veDistance(p,it)}?.takeIf{veDistance(p,it)<.08f}
                         selected=hit?.id
@@ -183,7 +183,7 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
                 },onDrag={change,delta->
                     change.consume()
                     val current=draft?:return@detectDragGestures
-                    val p=normalized(change.position,size.width,size.height)
+                    val p=normalized(change.position,size.width.toFloat(),size.height.toFloat())
                     draft=if(tool=="select"){
                         val dx=delta.x/size.width;val dy=delta.y/size.height
                         current.copy(points=current.points.map{VEPoint((it.x+dx).coerceIn(0f,1f),(it.y+dy).coerceIn(0f,1f))})
