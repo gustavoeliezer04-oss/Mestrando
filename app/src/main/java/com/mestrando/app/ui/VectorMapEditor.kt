@@ -125,6 +125,7 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
     val saved by vm.campaignMap(campaign.id).collectAsState(initial=null)
     var state by remember(campaign.id,saved?.markersJson) { mutableStateOf(veDecode(saved?.markersJson)) }
     var locationId by remember(campaign.id) { mutableStateOf<Long?>(null) }
+    var continentId by remember(campaign.id) { mutableStateOf<Long?>(null) }
     var tool by remember { mutableStateOf("select") }
     var selected by remember { mutableStateOf<Long?>(null) }
     var draft by remember { mutableStateOf<VEElement?>(null) }
@@ -135,11 +136,13 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
     val byId=remember(entries){entries.associateBy{it.id}}
     val locations=remember(entries){entries.filter{it.category=="Cidades"||it.category=="Dungeons"}}
     val npcs=remember(entries){entries.filter{it.category=="NPCs"}}
-    val continent=locationId==null
+    val worldMap = locationId == null && continentId == null
+    val editingContinent = locationId == null && continentId != null
     val active=locationId?.let{byId[it]}
     val dungeon=active?.category=="Dungeons"
-    val key=veKey(locationId)
+    val key = when { locationId != null -> veKey(locationId); continentId != null -> "continent:$continentId"; else -> "continent" }
     val page=state.pages[key] ?: VEPage()
+    val selectedContinent = continentId?.let { id -> state.pages["continent"]?.elements?.firstOrNull { it.id == id && it.tool == "land" } }
 
     fun save(next: VEState, recordUndo: Boolean=true) {
         if(recordUndo) undo=(undo+state).takeLast(20)
@@ -151,28 +154,35 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
 
     val tools=when {
         dungeon -> listOf("select" to "Mover","room" to "Sala","corridor" to "Corredor","door" to "Porta","brush" to "Pincel","erase" to "Apagar")
-        continent -> listOf("select" to "Selecionar","land" to "Continente","water" to "Água","forest" to "Floresta","mountain" to "Montanha","road" to "Estrada","river" to "Rio","erase" to "Apagar")
+        worldMap -> listOf("select" to "Selecionar","land" to "Continente","erase" to "Apagar")
+        editingContinent -> listOf("select" to "Selecionar","forest" to "Floresta","mountain" to "Montanha","water" to "Lago","road" to "Estrada","river" to "Rio","erase" to "Apagar")
         else -> listOf("select" to "Mover","block" to "Quarteirão","road" to "Rua","park" to "Praça","brush" to "Pincel","erase" to "Apagar")
     }
 
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Text("Editor de mapas",color=VEText,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
         Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-            if(!continent) OutlinedButton(onClick={locationId=null;selected=null;tool="select"},
+            if (locationId != null) OutlinedButton(onClick={locationId=null;selected=null;tool="select"},
                 colors=ButtonDefaults.outlinedButtonColors(contentColor=VEGold)){Text("← Continente")}
+            else if (continentId != null) OutlinedButton(onClick={continentId=null;selected=null;tool="select"},
+                colors=ButtonDefaults.outlinedButtonColors(contentColor=VEGold)){Text("← Oceano")}
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text(if(continent)"Continente" else active?.title ?: "Local",color=VEGold,fontWeight=FontWeight.Bold)
-                Text(if(continent)"Mapa regional" else if(dungeon)"Planta da dungeon" else "Mapa urbano",color=VEMuted,style=MaterialTheme.typography.labelSmall)
+                Text(when { worldMap -> "Oceano"; editingContinent -> selectedContinent?.let { "Continente" } ?: "Continente"; else -> active?.title ?: "Local" },color=VEGold,fontWeight=FontWeight.Bold)
+                Text(when { worldMap -> "Mapa global"; editingContinent -> "Edição de terreno"; dungeon -> "Planta da dungeon"; else -> "Mapa urbano" },color=VEMuted,style=MaterialTheme.typography.labelSmall)
             }
             TextButton(onClick={if(undo.isNotEmpty()){val prev=undo.last();undo=undo.dropLast(1);save(prev,false)}},enabled=undo.isNotEmpty()){Text("Desfazer")}
         }
-        Text(when { continent->"Desenhe regiões, rios e caminhos. Depois posicione as cidades e dungeons."; dungeon->"Arraste para desenhar salas e corredores. Adicione portas para conectar os ambientes."; else->"Desenhe quarteirões, ruas e praças. Os NPCs podem ser posicionados nos locais importantes." },
-            color=VEMuted,style=MaterialTheme.typography.bodySmall)
+        Text(when {
+            worldMap -> "Desenhe o contorno dos continentes tocando no mapa. Selecione um para entrar."
+            editingContinent -> "Edite o terreno deste continente e posicione cidades ou dungeons."
+            dungeon -> "Arraste para desenhar salas e corredores. Adicione portas para conectar os ambientes."
+            else -> "Desenhe quarteirões, ruas e praças. Os NPCs podem ser posicionados nos locais importantes."
+        }, color=VEMuted,style=MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
             tools.forEach{(id,label)->FilterChip(selected=tool==id,onClick={tool=id;selected=null;polygonDraft=emptyList()},label={Text(label,fontSize=11.sp)})}
         }
-        if (continent && tool == "land") {
+        if (worldMap && tool == "land") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { polygonDraft = emptyList() }, modifier = Modifier.weight(1f)) { Text("Cancelar contorno") }
                 Button(
@@ -193,7 +203,7 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
             TextButton(onClick={savePage(page.copy(elements=page.elements.filterNot{it.id==selected}));selected=null}){Text("Excluir")}
         }
         Canvas(Modifier.fillMaxWidth().aspectRatio(1.08f).clip(RoundedCornerShape(12.dp))
-            .background(if(dungeon) Color(0xFF302B25) else if(continent) Color(0xFF174B65) else Color(0xFFBDA77E))
+            .background(if(dungeon) Color(0xFF302B25) else if(worldMap || editingContinent) Color(0xFF174B65) else Color(0xFFBDA77E))
             .border(1.dp,VEGold.copy(alpha=.55f),RoundedCornerShape(12.dp))
             .pointerInput(tool,page,selected,key,polygonDraft){
                 detectTapGestures{offset->
@@ -233,7 +243,15 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
                 },onDragCancel={draft=null})
             }
         ){
-            drawRect(if(dungeon) Color(0xFF302B25) else if(continent) Color(0xFF174B65) else Color(0xFFBDA77E))
+            drawRect(if(dungeon) Color(0xFF302B25) else if(worldMap || editingContinent) Color(0xFF174B65) else Color(0xFFBDA77E))
+            if (editingContinent && selectedContinent != null) {
+                val pts = selectedContinent.points.map { Offset(it.x * size.width, it.y * size.height) }
+                if (pts.size >= 3) {
+                    val landPath = Path().apply { moveTo(pts.first().x, pts.first().y); pts.drop(1).forEach { lineTo(it.x, it.y) }; close() }
+                    drawPath(landPath, Color(0xFFBDAF78))
+                    drawPath(landPath, Color(0xFFE0CF9F), style=Stroke(3f))
+                }
+            }
             val spacing=if (dungeon) .025f else .04f
             var gx=0f
             while(gx<=size.width){drawLine(Color.Black.copy(alpha=.18f),Offset(gx,0f),Offset(gx,size.height),1f);gx+=size.width*spacing}
@@ -287,18 +305,24 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
             }
         }
         Text(
-            if (continent && tool == "land") "Toque no mapa para marcar cada ponto do contorno. Depois, conclua para fechar o continente."
+            if (worldMap && tool == "land") "Toque para marcar os pontos do contorno e conclua a criação."
             else if(tool=="select") "Toque para selecionar; arraste para mover. Use Excluir para apagar."
             else "Arraste o dedo sobre o mapa para desenhar.",
             color=VEMuted,style=MaterialTheme.typography.labelSmall
         )
-        if(continent){
+        if (worldMap && selected != null && page.elements.any { it.id == selected && it.tool == "land" }) {
+            Button(onClick = { continentId = selected; selected = null; tool = "select" },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = VEGold, contentColor = Color(0xFF211D18))
+            ) { Text("Entrar no continente") }
+        }
+        if(worldMap || editingContinent){
             Text("Locais cadastrados",color=VEText,fontWeight=FontWeight.SemiBold)
             locations.forEach{entry->Row(Modifier.fillMaxWidth().background(VEPanel,RoundedCornerShape(8.dp)).clickable{locationId=entry.id;tool="select"}.padding(11.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                 Column(Modifier.weight(1f)){Text(entry.title,color=VEText);Text(entry.category,color=VEMuted,style=MaterialTheme.typography.labelSmall)}
                 Text("Abrir mapa →",color=VEGold)
             }}
-            OutlinedButton(onClick={picker=true},enabled=locations.isNotEmpty(),modifier=Modifier.fillMaxWidth()){Text("Posicionar cidade ou dungeon")}
+            OutlinedButton(onClick={picker=true},enabled=locations.isNotEmpty(),modifier=Modifier.fillMaxWidth()){Text("Adicionar cidade ou dungeon a este continente")}
         }else{
             Text("NPCs deste local",color=VEText,fontWeight=FontWeight.SemiBold)
             val placed=page.pins.map{it.entryId}.toSet()
@@ -307,7 +331,7 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
         }
     }
     if(picker){
-        val choices=if(continent)locations else npcs
+        val choices=if(worldMap || editingContinent)locations else npcs
         AlertDialog(onDismissRequest={picker=false},title={Text(if(continent)"Escolher cidade ou dungeon" else "Escolher NPC")},
             text={Column(Modifier.heightIn(max=320.dp)){choices.forEach{entry->TextButton(onClick={
                 val pin=VEPin(entry.id,.5f,.5f)
