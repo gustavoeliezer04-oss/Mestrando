@@ -91,11 +91,27 @@ private fun veEncode(state: VEState): String {
         .put("vectorMaps",pages).toString()
 }
 
+private fun veContains(point: VEPoint, polygon: List<VEPoint>): Boolean {
+    if (polygon.size < 3) return false
+    var inside = false
+    var j = polygon.lastIndex
+    for (i in polygon.indices) {
+        val a = polygon[i]
+        val b = polygon[j]
+        val crosses = (a.y > point.y) != (b.y > point.y) &&
+            point.x < (b.x - a.x) * (point.y - a.y) / ((b.y - a.y).let { if (it == 0f) 0.0001f else it }) + a.x
+        if (crosses) inside = !inside
+        j = i
+    }
+    return inside
+}
+
 private fun veDistance(p: VEPoint, e: VEElement): Float {
     val a=e.points.first()
     if(e.points.size==1) return hypot(p.x-a.x,p.y-a.y)
     val b=e.points.last()
-    if(e.tool in listOf("room","block","land","water","park","mountain") &&
+    if (e.tool == "land" && veContains(p, e.points)) return 0f
+    if(e.tool in listOf("room","block","water","park","mountain") &&
         p.x in min(a.x,b.x)..maxOf(a.x,b.x) && p.y in min(a.y,b.y)..maxOf(a.y,b.y)) return 0f
     return e.points.zipWithNext().minOfOrNull { (u,v) ->
         val dx=v.x-u.x; val dy=v.y-u.y; val l=dx*dx+dy*dy
@@ -112,6 +128,7 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
     var tool by remember { mutableStateOf("select") }
     var selected by remember { mutableStateOf<Long?>(null) }
     var draft by remember { mutableStateOf<VEElement?>(null) }
+    var polygonDraft by remember { mutableStateOf<List<VEPoint>>(emptyList()) }
     var picker by remember { mutableStateOf(false) }
     var undo by remember { mutableStateOf<List<VEState>>(emptyList()) }
     var nextId by remember { mutableLongStateOf(1L) }
@@ -134,7 +151,7 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
 
     val tools=when {
         dungeon -> listOf("select" to "Mover","room" to "Sala","corridor" to "Corredor","door" to "Porta","brush" to "Pincel","erase" to "Apagar")
-        continent -> listOf("select" to "Mover","land" to "Terra","water" to "Água","forest" to "Floresta","mountain" to "Montanha","road" to "Estrada","river" to "Rio","erase" to "Apagar")
+        continent -> listOf("select" to "Selecionar","land" to "Continente","water" to "Água","forest" to "Floresta","mountain" to "Montanha","road" to "Estrada","river" to "Rio","erase" to "Apagar")
         else -> listOf("select" to "Mover","block" to "Quarteirão","road" to "Rua","park" to "Praça","brush" to "Pincel","erase" to "Apagar")
     }
 
@@ -153,22 +170,39 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
         Text(when { continent->"Desenhe regiões, rios e caminhos. Depois posicione as cidades e dungeons."; dungeon->"Arraste para desenhar salas e corredores. Adicione portas para conectar os ambientes."; else->"Desenhe quarteirões, ruas e praças. Os NPCs podem ser posicionados nos locais importantes." },
             color=VEMuted,style=MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
-            tools.forEach{(id,label)->FilterChip(selected=tool==id,onClick={tool=id;selected=null},label={Text(label,fontSize=11.sp)})}
+            tools.forEach{(id,label)->FilterChip(selected=tool==id,onClick={tool=id;selected=null;polygonDraft=emptyList()},label={Text(label,fontSize=11.sp)})}
+        }
+        if (continent && tool == "land") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { polygonDraft = emptyList() }, modifier = Modifier.weight(1f)) { Text("Cancelar contorno") }
+                Button(
+                    onClick = {
+                        if (polygonDraft.size >= 3) {
+                            savePage(page.copy(elements = page.elements + VEElement(nextId++, "land", polygonDraft)))
+                            polygonDraft = emptyList()
+                        }
+                    },
+                    enabled = polygonDraft.size >= 3,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = VEGold, contentColor = Color(0xFF211D18))
+                ) { Text("Concluir continente (${polygonDraft.size} pontos)") }
+            }
         }
         if(selected!=null && tool=="select") Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
             Text("Elemento selecionado",color=VEGold,modifier=Modifier.weight(1f))
             TextButton(onClick={savePage(page.copy(elements=page.elements.filterNot{it.id==selected}));selected=null}){Text("Excluir")}
         }
         Canvas(Modifier.fillMaxWidth().aspectRatio(1.08f).clip(RoundedCornerShape(12.dp))
-            .background(if(dungeon) Color(0xFF302B25) else if(continent) Color(0xFF789A83) else Color(0xFFBDA77E))
+            .background(if(dungeon) Color(0xFF302B25) else if(continent) Color(0xFF174B65) else Color(0xFFBDA77E))
             .border(1.dp,VEGold.copy(alpha=.55f),RoundedCornerShape(12.dp))
-            .pointerInput(tool,page,selected,key){
+            .pointerInput(tool,page,selected,key,polygonDraft){
                 detectTapGestures{offset->
                     val p=normalized(offset,size.width.toFloat(),size.height.toFloat())
                     when(tool){
                         "select"->{selected=page.elements.minByOrNull{veDistance(p,it)}?.takeIf{veDistance(p,it)<.07f}?.id}
                         "erase"->{val hit=page.elements.minByOrNull{veDistance(p,it)};if(hit!=null&&veDistance(p,hit)<.07f)savePage(page.copy(elements=page.elements.filterNot{it.id==hit.id}))}
                         "door"->savePage(page.copy(elements=page.elements+VEElement(nextId++,"door",listOf(p))))
+                        "land"->{polygonDraft=(polygonDraft+p).take(80)}
                     }
                 }
             }
@@ -179,7 +213,7 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
                         val hit=page.elements.minByOrNull{veDistance(p,it)}?.takeIf{veDistance(p,it)<.08f}
                         selected=hit?.id
                         draft=hit
-                    } else if(tool!="erase"&&tool!="door") draft=VEElement(nextId++,tool,listOf(p,p))
+                    } else if(tool!="erase"&&tool!="door"&&tool!="land") draft=VEElement(nextId++,tool,listOf(p,p))
                 },onDrag={change,delta->
                     change.consume()
                     val current=draft?:return@detectDragGestures
@@ -199,7 +233,7 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
                 },onDragCancel={draft=null})
             }
         ){
-            drawRect(if(dungeon) Color(0xFF302B25) else if(continent) Color(0xFF789A83) else Color(0xFFBDA77E))
+            drawRect(if(dungeon) Color(0xFF302B25) else if(continent) Color(0xFF174B65) else Color(0xFFBDA77E))
             val spacing=if (dungeon) .025f else .04f
             var gx=0f
             while(gx<=size.width){drawLine(Color.Black.copy(alpha=.18f),Offset(gx,0f),Offset(gx,size.height),1f);gx+=size.width*spacing}
@@ -212,7 +246,15 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
                 when(e.tool){
                     "room"->{drawRect(Color(0xFFB9A27B),Offset(left,top),Size(w,h));drawRect(Color(0xFF554B40),Offset(left,top),Size(w,h),style=Stroke(5f));drawRect(Color(0xFFD7C7A7),Offset(left+5,top+5),Size((w-10).coerceAtLeast(1f),(h-10).coerceAtLeast(1f),),style=Stroke(1f))}
                     "block"->{drawRect(Color(0xFF78634D),Offset(left,top),Size(w,h));drawRect(Color(0xFF4F4438),Offset(left,top),Size(w,h),style=Stroke(3f))}
-                    "land"->drawRect(Color(0xFFBDAF78),Offset(left,top),Size(w,h))
+                    "land"->{
+                        val polygon=Path().apply{
+                            moveTo(pts.first().x,pts.first().y)
+                            pts.drop(1).forEach{lineTo(it.x,it.y)}
+                            close()
+                        }
+                        drawPath(polygon,Color(0xFFBDAF78))
+                        drawPath(polygon,Color(0xFFE0CF9F),style=Stroke(3f))
+                    }
                     "water"->drawRect(Color(0xFF397D91),Offset(left,top),Size(w,h))
                     "forest","park"->{drawRect(Color(0xFF477A4C),Offset(left,top),Size(w,h));for(i in 1..3)drawCircle(Color(0xFF315E3B),w*.12f,Offset(left+w*i/4,top+h*.5f))}
                     "mountain"->{val path=Path().apply{moveTo(left,top+h);lineTo(left+w*.5f,top);lineTo(left+w,top+h);close()};drawPath(path,Color(0xFF656967))}
@@ -228,6 +270,15 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
                 if(selected==e.id)drawCircle(VEGold,8f,Offset(pts.map{it.x}.average().toFloat(),pts.map{it.y}.average().toFloat()),style=Stroke(2f))
             }
             page.elements.forEach{render(it)};draft?.let{render(it)}
+            if (polygonDraft.isNotEmpty()) {
+                val points=polygonDraft.map{Offset(it.x*size.width,it.y*size.height)}
+                val outline=Path().apply{
+                    moveTo(points.first().x,points.first().y)
+                    points.drop(1).forEach{lineTo(it.x,it.y)}
+                }
+                drawPath(outline,VEGold,style=Stroke(3f))
+                points.forEach{drawCircle(Color.White,5f,it);drawCircle(VEGold,7f,it,style=Stroke(2f))}
+            }
             page.pins.forEach{pin->
                 val entry=byId[pin.entryId]?:return@forEach
                 val c=if(entry.category=="NPCs")Color(0xFF78A95D) else if(entry.category=="Cidades")Color(0xFF4B9BD8) else Color(0xFFB85C50)
@@ -235,7 +286,12 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
                 drawCircle(Color(0xFF201C18),12f,center+Offset(1f,2f));drawCircle(c,10f,center);drawCircle(Color.White,2.5f,center)
             }
         }
-        Text(if(tool=="select")"Toque para selecionar; arraste para mover. Use Excluir para apagar." else "Arraste o dedo sobre o mapa para desenhar.",color=VEMuted,style=MaterialTheme.typography.labelSmall)
+        Text(
+            if (continent && tool == "land") "Toque no mapa para marcar cada ponto do contorno. Depois, conclua para fechar o continente."
+            else if(tool=="select") "Toque para selecionar; arraste para mover. Use Excluir para apagar."
+            else "Arraste o dedo sobre o mapa para desenhar.",
+            color=VEMuted,style=MaterialTheme.typography.labelSmall
+        )
         if(continent){
             Text("Locais cadastrados",color=VEText,fontWeight=FontWeight.SemiBold)
             locations.forEach{entry->Row(Modifier.fillMaxWidth().background(VEPanel,RoundedCornerShape(8.dp)).clickable{locationId=entry.id;tool="select"}.padding(11.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
