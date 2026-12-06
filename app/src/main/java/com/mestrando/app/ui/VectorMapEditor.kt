@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -30,6 +31,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.hypot
 import kotlin.math.min
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.floor
+import kotlin.math.sin
 
 private val VEPanel = Color(0xFF1B222C)
 private val VEGold = Color(0xFFD6AD62)
@@ -104,6 +109,58 @@ private fun veContains(point: VEPoint, polygon: List<VEPoint>): Boolean {
         j = i
     }
     return inside
+}
+
+
+private fun veHash(x: Int, y: Int, seed: Int): Float {
+    var n = x * 374761393 + y * 668265263 + seed * 1442695041
+    n = (n xor (n ushr 13)) * 1274126177
+    n = n xor (n ushr 16)
+    return (n and 0x7fffffff).toFloat() / Int.MAX_VALUE.toFloat()
+}
+
+private fun veValueNoise(x: Float, y: Float, seed: Int): Float {
+    val ix = floor(x).toInt()
+    val iy = floor(y).toInt()
+    val fx = x - ix
+    val fy = y - iy
+    val sx = fx * fx * (3f - 2f * fx)
+    val sy = fy * fy * (3f - 2f * fy)
+    val a = veHash(ix, iy, seed)
+    val b = veHash(ix + 1, iy, seed)
+    val c = veHash(ix, iy + 1, seed)
+    val d = veHash(ix + 1, iy + 1, seed)
+    val top = a + (b - a) * sx
+    val bottom = c + (d - c) * sx
+    return top + (bottom - top) * sy
+}
+
+private fun veElevation(x: Float, y: Float, seed: Int): Float {
+    val broad = veValueNoise(x * 3.2f, y * 3.2f, seed)
+    val medium = veValueNoise(x * 7.5f, y * 7.5f, seed + 31)
+    val fine = veValueNoise(x * 17f, y * 17f, seed + 79)
+    val ridgeLine = 0.46f + 0.14f * sin(x * 5.2f + seed * 0.001f)
+    val ridge = exp(-abs(y - ridgeLine) * 17f)
+    return (0.12f + broad * 0.27f + medium * 0.20f + fine * 0.09f + ridge * 0.38f)
+        .coerceIn(0f, 1f)
+}
+
+private fun veReliefColor(height: Float, shade: Float): Color {
+    val base = when {
+        height < 0.25f -> Color(0xFF426B45)
+        height < 0.38f -> Color(0xFF64834B)
+        height < 0.50f -> Color(0xFF8C9858)
+        height < 0.62f -> Color(0xFFB4A16B)
+        height < 0.74f -> Color(0xFF89877A)
+        height < 0.86f -> Color(0xFFAAA99F)
+        else -> Color(0xFFE2E0D5)
+    }
+    return Color(
+        (base.red * shade).coerceIn(0f, 1f),
+        (base.green * shade).coerceIn(0f, 1f),
+        (base.blue * shade).coerceIn(0f, 1f),
+        1f
+    )
 }
 
 private fun veDistance(p: VEPoint, e: VEElement): Float {
@@ -181,6 +238,30 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
         }, color=VEMuted,style=MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
             tools.forEach{(id,label)->FilterChip(selected=tool==id,onClick={tool=id;selected=null;polygonDraft=emptyList()},label={Text(label,fontSize=11.sp)})}
+        }
+        if (editingContinent) {
+            val hasRelief = page.elements.any { it.tool == "relief" }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        val terrain = page.elements.filterNot { it.tool == "relief" } +
+                            VEElement(nextId++, "relief", listOf(VEPoint(0.5f, 0.5f)))
+                        savePage(page.copy(elements = terrain))
+                    },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = VEGold, contentColor = Color(0xFF211D18))
+                ) { Text(if (hasRelief) "Regenerar relevo" else "Gerar relevo natural") }
+                OutlinedButton(
+                    onClick = { savePage(page.copy(elements = page.elements.filterNot { it.tool == "relief" })) },
+                    enabled = hasRelief,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Limpar") }
+            }
+            Text(
+                "O relevo cria vales, planaltos e cadeias montanhosas automaticamente. Gere novamente para obter outra formação.",
+                color = VEMuted,
+                style = MaterialTheme.typography.labelSmall
+            )
         }
         if (worldMap && tool == "land") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -263,6 +344,34 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
                 }
                 drawPath(landPath, Color(0xFFBDAF78))
                 drawPath(landPath, Color(0xFFE0CF9F), style=Stroke(3f))
+                val relief = page.elements.lastOrNull { it.tool == "relief" }
+                if (relief != null) {
+                    val resolution = 64
+                    val seed = (relief.id xor (relief.id ushr 32)).toInt()
+                    clipPath(landPath) {
+                        val cellWidth = size.width / resolution
+                        val cellHeight = size.height / resolution
+                        for (gy in 0 until resolution) {
+                            for (gx in 0 until resolution) {
+                                val nx = (gx + 0.5f) / resolution
+                                val ny = (gy + 0.5f) / resolution
+                                val height = veElevation(nx, ny, seed)
+                                val west = veElevation(nx - 0.012f, ny, seed)
+                                val east = veElevation(nx + 0.012f, ny, seed)
+                                val north = veElevation(nx, ny - 0.012f, seed)
+                                val south = veElevation(nx, ny + 0.012f, seed)
+                                val shade = (0.96f + (west - east) * 1.15f + (north - south) * 0.85f)
+                                    .coerceIn(0.72f, 1.18f)
+                                drawRect(
+                                    color = veReliefColor(height, shade),
+                                    topLeft = Offset(gx * cellWidth, gy * cellHeight),
+                                    size = Size(cellWidth + 0.6f, cellHeight + 0.6f)
+                                )
+                            }
+                        }
+                    }
+                    drawPath(landPath, Color(0xFF314B38).copy(alpha = 0.55f), style = Stroke(1.5f))
+                }
             }
             val spacing=if (dungeon) .025f else .04f
             var gx=0f
