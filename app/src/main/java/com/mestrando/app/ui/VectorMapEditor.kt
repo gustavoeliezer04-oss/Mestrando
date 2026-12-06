@@ -245,7 +245,7 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
             dungeon -> "Arraste para desenhar salas e corredores. Adicione portas para conectar os ambientes."
             else -> "Desenhe quarteirões, ruas e praças. Os NPCs podem ser posicionados nos locais importantes."
         }, color=VEMuted,style=MaterialTheme.typography.bodySmall)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+        if (!editingContinent) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
             tools.forEach{(id,label)->FilterChip(selected=tool==id,onClick={tool=id;selected=null;polygonDraft=emptyList()},label={Text(label,fontSize=11.sp)})}
         }
         if (editingContinent) {
@@ -254,28 +254,7 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = VEGold, contentColor = Color(0xFF211D18))
             ) { Text(if (terrainElement == null) "Abrir editor de terreno" else "Editar terreno em tela cheia") }
-            val hasRelief = page.elements.any { it.tool == "relief" }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = {
-                        val terrain = page.elements.filterNot { it.tool == "relief" } +
-                            VEElement(nextId++, "relief", listOf(VEPoint(0.5f, 0.5f)))
-                        savePage(page.copy(elements = terrain))
-                    },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = VEGold, contentColor = Color(0xFF211D18))
-                ) { Text(if (hasRelief) "Regenerar relevo" else "Gerar relevo natural") }
-                OutlinedButton(
-                    onClick = { savePage(page.copy(elements = page.elements.filterNot { it.tool == "relief" })) },
-                    enabled = hasRelief,
-                    modifier = Modifier.weight(1f)
-                ) { Text("Limpar") }
-            }
-            Text(
-                "O relevo cria vales, planaltos e cadeias montanhosas automaticamente. Gere novamente para obter outra formação.",
-                color = VEMuted,
-                style = MaterialTheme.typography.labelSmall
-            )
+            Text("Pinte materiais e modele a altura diretamente nas células da grade.", color = VEMuted, style = MaterialTheme.typography.labelSmall)
         }
         if (worldMap && tool == "land") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
