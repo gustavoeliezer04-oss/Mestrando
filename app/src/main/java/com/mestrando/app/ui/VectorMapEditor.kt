@@ -42,7 +42,7 @@ private val VEText = Color(0xFFE9DFC9)
 private val VEMuted = Color(0xFF9AA5B3)
 
 private data class VEPoint(val x: Float, val y: Float)
-private data class VEElement(val id: Long, val tool: String, val points: List<VEPoint>)
+private data class VEElement(val id: Long, val tool: String, val points: List<VEPoint>, val data: String = "")
 private data class VEPin(val entryId: Long, val x: Float, val y: Float)
 private data class VEPage(val elements: List<VEElement> = emptyList(), val pins: List<VEPin> = emptyList())
 private data class VEState(val pages: Map<String, VEPage>, val legacyMaps: String)
@@ -66,7 +66,7 @@ private fun veDecode(raw: String?): VEState {
                 val p = pts.optJSONObject(j) ?: return@mapNotNull null
                 VEPoint(p.optDouble("x").toFloat().coerceIn(0f,1f), p.optDouble("y").toFloat().coerceIn(0f,1f))
             }
-            if (points.isEmpty()) null else VEElement(obj.optLong("id",i.toLong()+1),obj.optString("tool","brush"),points)
+            if (points.isEmpty()) null else VEElement(obj.optLong("id",i.toLong()+1),obj.optString("tool","brush"),points,obj.optString("data",""))
         }
         val pins = (0 until pinsJson.length()).mapNotNull { i ->
             val p = pinsJson.optJSONObject(i) ?: return@mapNotNull null
@@ -85,7 +85,7 @@ private fun veEncode(state: VEState): String {
         page.elements.forEach { e ->
             val points = JSONArray()
             e.points.forEach { points.put(JSONObject().put("x",it.x).put("y",it.y)) }
-            elements.put(JSONObject().put("id",e.id).put("tool",e.tool).put("points",points))
+            elements.put(JSONObject().put("id",e.id).put("tool",e.tool).put("points",points).put("data",e.data))
         }
         val pins = JSONArray()
         page.pins.forEach { pins.put(JSONObject().put("entryId",it.entryId).put("x",it.x).put("y",it.y)) }
@@ -188,6 +188,7 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
     var draft by remember { mutableStateOf<VEElement?>(null) }
     var polygonDraft by remember { mutableStateOf<List<VEPoint>>(emptyList()) }
     var picker by remember { mutableStateOf(false) }
+    var terrainEditor by remember { mutableStateOf(false) }
     var undo by remember { mutableStateOf<List<VEState>>(emptyList()) }
     var nextId by remember { mutableLongStateOf(1L) }
     val byId=remember(entries){entries.associateBy{it.id}}
@@ -200,6 +201,14 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
     val key = when { locationId != null -> veKey(locationId); continentId != null -> "continent:$continentId"; else -> "continent" }
     val page=state.pages[key] ?: VEPage()
     val selectedContinent = continentId?.let { id -> state.pages["continent"]?.elements?.firstOrNull { it.id == id && it.tool == "land" } }
+    val terrainElement = page.elements.lastOrNull { it.tool == "tilemap" }
+    val terrainPolygon = remember(selectedContinent) {
+        selectedContinent?.points?.let { pts ->
+            val minX=pts.minOf { it.x }; val maxX=pts.maxOf { it.x }; val minY=pts.minOf { it.y }; val maxY=pts.maxOf { it.y }
+            val sx=(maxX-minX).coerceAtLeast(.001f); val sy=(maxY-minY).coerceAtLeast(.001f)
+            pts.map { (0.06f+(it.x-minX)/sx*.88f) to (0.06f+(it.y-minY)/sy*.88f) }
+        } ?: emptyList()
+    }
 
     fun save(next: VEState, recordUndo: Boolean=true) {
         if(recordUndo) undo=(undo+state).takeLast(20)
@@ -240,6 +249,11 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
             tools.forEach{(id,label)->FilterChip(selected=tool==id,onClick={tool=id;selected=null;polygonDraft=emptyList()},label={Text(label,fontSize=11.sp)})}
         }
         if (editingContinent) {
+            Button(
+                onClick = { terrainEditor = true },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = VEGold, contentColor = Color(0xFF211D18))
+            ) { Text(if (terrainElement == null) "Abrir editor de terreno" else "Editar terreno em tela cheia") }
             val hasRelief = page.elements.any { it.tool == "relief" }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
@@ -345,7 +359,7 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
                 drawPath(landPath, Color(0xFFBDAF78))
                 drawPath(landPath, Color(0xFFE0CF9F), style=Stroke(3f))
                 val relief = page.elements.lastOrNull { it.tool == "relief" }
-                if (relief != null) {
+                if (relief != null && terrainElement == null) {
                     val resolution = 64
                     val seed = (relief.id xor (relief.id ushr 32)).toInt()
                     clipPath(landPath) {
@@ -450,6 +464,18 @@ fun CampaignMapContent(campaign: Campaign, entries: List<SessionEntry>, vm: Mest
             npcs.filter{it.id in placed}.forEach{Text("• "+it.title,color=VEText)}
             OutlinedButton(onClick={picker=true},enabled=npcs.isNotEmpty(),modifier=Modifier.fillMaxWidth()){Text("Adicionar NPC ao mapa")}
         }
+    }
+    if (terrainEditor) {
+        FullscreenTerrainEditor(
+            initialData = terrainElement?.data,
+            polygon = terrainPolygon,
+            onClose = { terrainEditor = false },
+            onSave = { json ->
+                val updated = page.elements.filterNot { it.tool == "tilemap" || it.tool == "relief" } +
+                    VEElement(nextId++, "tilemap", listOf(VEPoint(.5f, .5f)), json)
+                savePage(page.copy(elements = updated))
+            }
+        )
     }
     if(picker){
         val choices=if(worldMap || editingContinent)locations else npcs
