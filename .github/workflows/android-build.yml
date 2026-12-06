@@ -1,4 +1,5 @@
 name: Android build
+# Rebuild the known-good checkpoint to isolate the APK installation issue.
 
 on:
   pull_request:
