@@ -1,4 +1,5 @@
 name: Android build
+# Persistent debug signing is used for reproducible install/update behavior.
 
 on:
   pull_request:
