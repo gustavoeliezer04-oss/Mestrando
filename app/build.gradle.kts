@@ -14,6 +14,20 @@ android {
         versionCode = 3
         versionName = "0.3.0"
     }
+    signingConfigs {
+        // Shared debug key keeps CI APKs update-compatible across separate runners.
+        create("stableDebug") {
+            storeFile = rootProject.file("signing/mestrando-debug.keystore")
+            storePassword = "mestrando-debug-2026"
+            keyAlias = "mestrando-debug"
+            keyPassword = "mestrando-debug-2026"
+        }
+    }
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("stableDebug")
+        }
+    }
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
